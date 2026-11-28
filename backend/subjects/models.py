@@ -16,8 +16,9 @@ class Subject(models.Model):
     ]
 
     code = models.CharField(
-        max_length=20,
-        unique=True,  
+        max_length=50,
+        blank=True,
+        default="",
     )
 
     name = models.CharField(
@@ -33,7 +34,10 @@ class Subject(models.Model):
         choices=SEMESTERS,
     )
 
-    credits = models.PositiveIntegerField()
+    credits = models.PositiveIntegerField(
+        default=4,
+        blank=True,
+    )
 
     faculty = models.ForeignKey(
         "faculty.Faculty",
@@ -54,6 +58,14 @@ class Subject(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True,
     )
+
+    def save(self, *args, **kwargs):
+        if not self.code:
+            import random
+            clean_name = "".join(c for c in (self.name or "SUB").upper() if c.isalnum())[:4]
+            sem = self.semester or "1"
+            self.code = f"{clean_name}-S{sem}-{random.randint(100, 999)}"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name

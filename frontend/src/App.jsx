@@ -1,21 +1,25 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
+import ErrorBoundary from "./components/common/ErrorBoundary";
 
+// Auth & Protection
 import Login from "./pages/auth/Login";
+import ForgotPassword from "./pages/auth/ForgotPassword";
+import ProtectedRoute from "./components/common/ProtectedRoute";
 
 // Admin
 import AdminLayout from "./layouts/AdminLayout";
-
 import Dashboard from "./pages/admin/Dashboard";
 import Students from "./pages/admin/Students";
 import Faculty from "./pages/admin/Faculty";
 import Attendance from "./pages/admin/Attendance";
+import AttendanceDashboard from "./pages/admin/AttendanceDashboard";
+import Subjects from "./pages/admin/Subjects";
+import AcademicStructure from "./pages/admin/AcademicStructure";
 import Reports from "./pages/admin/Reports";
 import Settings from "./pages/admin/Settings";
-import Subjects from "./pages/admin/Subjects";
 import LiveClassroom from "./pages/admin/LiveClassroom";
 import LectureHistory from "./pages/admin/LectureHistory";
 import PerformanceDashboard from "./pages/admin/PerformanceDashboard";
-import AttendanceDashboard from "./pages/admin/AttendanceDashboard";
 import AttendancePermission from "./components/attendance/AttendancePermission";
 import StudentReport from "./pages/admin/StudentReport";
 import ReportsDashboard from "./pages/admin/ReportsDashboard";
@@ -28,6 +32,13 @@ import StudentDashboard from "./pages/student/Dashboard";
 import StudentProfile from "./pages/student/Profile";
 import StudentAttendance from "./pages/student/Attendance";
 import StudentRegister from "./pages/student/StudentRegister";
+import CRAttendance from "./pages/student/CRAttendance";
+import StudentDiary from "./pages/student/Diary";
+import StudentClassroom from "./pages/student/Classroom";
+import StudentCodingProfile from "./pages/student/CodingProfile";
+import StudentReports from "./pages/student/Reports";
+import StudentPerformance from "./pages/student/Performance";
+import StudentOnboarding from "./pages/student/StudentOnboarding";
 
 // Faculty
 import FacultyLayout from "./layouts/FacultyLayout";
@@ -35,14 +46,20 @@ import FacultyDashboard from "./pages/faculty/Dashboard";
 import PendingStudents from "./pages/faculty/PendingStudents";
 import FacultyStudents from "./pages/faculty/Students";
 import FacultyAttendance from "./pages/faculty/Attendance";
+import FacultySubjects from "./pages/faculty/Subjects";
+import FacultyReports from "./pages/faculty/Reports";
+import FacultyProfile from "./pages/faculty/Profile";
+import FacultyPerformance from "./pages/faculty/Performance";
+import FacultyOnboarding from "./pages/faculty/FacultyOnboarding";
 
 function App() {
   return (
-    <Routes>
+    <ErrorBoundary>
+      <Routes>
 
-      {/* =========================
-          Public Routes
-      ========================= */}
+      {/* ========================================================
+          Public Routes (No Authentication Required)
+      ======================================================== */}
 
       <Route
         path="/login"
@@ -50,164 +67,310 @@ function App() {
       />
 
       <Route
+        path="/forgot-password"
+        element={<ForgotPassword />}
+      />
+
+      <Route
         path="/student/register"
         element={<StudentRegister />}
       />
 
-
-      {/* =========================
-          Admin Portal
-      ========================= */}
+      <Route
+        path="/faculty/verify-email"
+        element={<FacultyOnboarding />}
+      />
 
       <Route
-        path="/admin"
-        element={<AdminLayout />}
-      >
+        path="/student/verify-email"
+        element={<StudentOnboarding />}
+      />
 
+      <Route
+        path="/cr-attendance/:token"
+        element={<CRAttendance />}
+      />
+
+
+      {/* ========================================================
+          Admin Portal (Only ADMIN Role Allowed)
+      ======================================================== */}
+
+      <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
         <Route
-          index
-          element={<Dashboard />}
-        />
+          path="/admin"
+          element={<AdminLayout />}
+        >
+          <Route
+            index
+            element={<Dashboard />}
+          />
 
-        <Route
-          path="students"
-          element={<Students />}
-        />
+          <Route
+            path="students"
+            element={<Students />}
+          />
 
-        <Route
-          path="student-report/:id"
-          element={<StudentReport />}
-        />
+          <Route
+            path="student-report/:id"
+            element={<StudentReport />}
+          />
 
-        <Route
-          path="faculty"
-          element={<Faculty />}
-        />
+          <Route
+            path="faculty"
+            element={<Faculty />}
+          />
 
-        <Route
-          path="attendance"
-          element={<Attendance />}
-        />
+          <Route
+            path="attendance"
+            element={<Attendance />}
+          />
 
-        <Route
-          path="attendance-permissions"
-          element={<AttendancePermission />}
-        />
+          <Route
+            path="attendance-permissions"
+            element={<Attendance defaultTab="permissions" />}
+          />
 
+          <Route
+            path="subjects"
+            element={<Subjects />}
+          />
 
-        <Route
-          path="subjects"
-          element={<Subjects />}
-        />
+          <Route
+            path="academic-structure"
+            element={<AcademicStructure />}
+          />
 
-        <Route
-          path="reports"
-          element={<Reports />}
-        />
+          <Route
+            path="reports"
+            element={<Reports />}
+          />
 
-        <Route
-          path="settings"
-          element={<Settings />}
-        />
+          <Route
+            path="settings"
+            element={<Settings />}
+          />
 
-        <Route
-          path="classroom"
-          element={<LiveClassroom />}
-        />
+          <Route
+            path="classroom"
+            element={<LiveClassroom />}
+          />
 
-        <Route
-          path="history"
-          element={<LectureHistory />}
-        />
+          <Route
+            path="history"
+            element={<LectureHistory />}
+          />
 
-        <Route
-          path="performance"
-          element={<PerformanceDashboard />}
-        />
+          <Route
+            path="lecture-history"
+            element={<LectureHistory defaultTab="lectures" />}
+          />
 
-        <Route
-          path="attendance-dashboard"
-          element={<AttendanceDashboard />}
-        />
+          <Route
+            path="task-history"
+            element={<LectureHistory defaultTab="tasks" />}
+          />
 
-        <Route
-          path="reports-dashboard"
-          element={<ReportsDashboard />}
-        />
+          <Route
+            path="performance"
+            element={<StudentPerformance />}
+          />
 
-        <Route
-          path="daily-diary"
-          element={<DailyDiary />}
-        />
+          <Route
+            path="attendance-dashboard"
+            element={<AttendanceDashboard />}
+          />
 
-        <Route
-          path="coding"
-          element={<Coding />}
-        />
+          <Route
+            path="reports-dashboard"
+            element={<ReportsDashboard />}
+          />
 
+          <Route
+            path="daily-diary"
+            element={<DailyDiary />}
+          />
+
+          <Route
+            path="coding"
+            element={<Coding />}
+          />
+        </Route>
       </Route>
 
 
-      {/* =========================
-          Student Portal
-      ========================= */}
+      {/* ========================================================
+          Student Portal (Only STUDENT Role Allowed)
+      ======================================================== */}
 
-      <Route
-        path="/student"
-        element={<StudentLayout />}
-      >
-
+      <Route element={<ProtectedRoute allowedRoles={["STUDENT"]} />}>
         <Route
-          index
-          element={<StudentDashboard />}
-        />
+          path="/student"
+          element={<StudentLayout />}
+        >
+          <Route
+            index
+            element={<StudentDashboard />}
+          />
 
-        <Route
-          path="profile"
-          element={<StudentProfile />}
-        />
+          <Route
+            path="profile"
+            element={<StudentProfile />}
+          />
 
-        <Route
-          path="attendance"
-          element={<StudentAttendance />}
-        />
+          <Route
+            path="attendance"
+            element={<StudentAttendance />}
+          />
 
+          <Route
+            path="classroom"
+            element={<StudentClassroom />}
+          />
 
+          <Route
+            path="daily-diary"
+            element={<StudentDiary />}
+          />
+
+          <Route
+            path="diary"
+            element={<StudentDiary />}
+          />
+
+          <Route
+            path="coding"
+            element={<StudentCodingProfile />}
+          />
+
+          <Route
+            path="coding-profile"
+            element={<StudentCodingProfile />}
+          />
+
+          <Route
+            path="assignments"
+            element={<StudentDiary />}
+          />
+
+          <Route
+            path="history"
+            element={<LectureHistory />}
+          />
+
+          <Route
+            path="lecture-history"
+            element={<LectureHistory defaultTab="lectures" />}
+          />
+
+          <Route
+            path="task-history"
+            element={<LectureHistory defaultTab="tasks" />}
+          />
+
+          <Route
+            path="performance"
+            element={<StudentPerformance />}
+          />
+
+          <Route
+            path="reports"
+            element={<StudentReports />}
+          />
+        </Route>
       </Route>
 
 
-      {/* =========================
-          Faculty Portal
-      ========================= */}
+      {/* ========================================================
+          Faculty Portal (Only FACULTY Role Allowed)
+      ======================================================== */}
 
-      <Route
-        path="/faculty"
-        element={<FacultyLayout />}
-      >
+      <Route element={<ProtectedRoute allowedRoles={["FACULTY"]} />}>
         <Route
-          index
-          element={<FacultyDashboard />}
-        />
+          path="/faculty"
+          element={<FacultyLayout />}
+        >
+          <Route
+            index
+            element={<FacultyDashboard />}
+          />
 
-        <Route
-          path="pending-students"
-          element={<PendingStudents />}
-        />
+          <Route
+            path="classroom"
+            element={<LiveClassroom />}
+          />
 
-        <Route
-          path="students"
-          element={<FacultyStudents />}
-        />
+          <Route
+            path="attendance"
+            element={<FacultyAttendance />}
+          />
 
-        <Route
-          path="attendance"
-          element={<FacultyAttendance />}
-        />
+          <Route
+            path="attendance-dashboard"
+            element={<FacultyAttendance defaultTab="analysis" />}
+          />
+
+          <Route
+            path="pending-students"
+            element={<Navigate to="/faculty/students" replace />}
+          />
+
+          <Route
+            path="students"
+            element={<FacultyStudents />}
+          />
+
+          <Route
+            path="student-report/:id"
+            element={<StudentReport />}
+          />
+
+          <Route
+            path="daily-diary"
+            element={<DailyDiary />}
+          />
+
+          <Route
+            path="history"
+            element={<LectureHistory />}
+          />
+
+          <Route
+            path="lecture-history"
+            element={<LectureHistory defaultTab="lectures" />}
+          />
+
+          <Route
+            path="task-history"
+            element={<LectureHistory defaultTab="tasks" />}
+          />
+
+          <Route
+            path="subjects"
+            element={<FacultySubjects />}
+          />
+
+          <Route
+            path="performance"
+            element={<FacultyPerformance />}
+          />
+
+          <Route
+            path="reports"
+            element={<FacultyReports />}
+          />
+
+          <Route
+            path="profile"
+            element={<FacultyProfile />}
+          />
+        </Route>
       </Route>
 
-      {/* =========================
-          Unknown Routes
-      ========================= */}
+
+      {/* ========================================================
+          Catch-All Unknown Routes
+      ======================================================== */}
 
       <Route
         path="*"
@@ -215,6 +378,7 @@ function App() {
       />
 
     </Routes>
+    </ErrorBoundary>
   );
 }
 

@@ -36,6 +36,12 @@ class Faculty(models.Model):
         related_name="faculty_members",
     )
 
+    departments = models.ManyToManyField(
+        Department,
+        blank=True,
+        related_name="faculty_members_multi",
+    )
+
     assigned_classes = models.ManyToManyField(
         Class,
         blank=True,
@@ -49,6 +55,8 @@ class Faculty(models.Model):
 
     name = models.CharField(
         max_length=120,
+        blank=True,
+        default="",
     )
 
     email = models.EmailField(
@@ -57,19 +65,27 @@ class Faculty(models.Model):
 
     phone = models.CharField(
         max_length=15,
+        blank=True,
+        default="",
     )
 
     department = models.CharField(
         max_length=100,
+        blank=True,
+        default="",
     )
 
     designation = models.CharField(
         max_length=50,
         choices=DESIGNATIONS,
+        blank=True,
+        default="Assistant Professor",
     )
 
     qualification = models.CharField(
         max_length=100,
+        blank=True,
+        default="",
     )
 
     experience = models.PositiveIntegerField(

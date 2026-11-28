@@ -4,6 +4,8 @@ from .models import (
     Attendance,
     AttendancePermission,
     CRAttendanceAccess,
+    CollegeHoliday,
+    OffLecture,
 )
 
 
@@ -230,3 +232,41 @@ class CRAttendanceAccessSerializer(serializers.ModelSerializer):
 
             "is_active",
         ]
+
+
+class CollegeHolidaySerializer(serializers.ModelSerializer):
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True)
+
+    class Meta:
+        model = CollegeHoliday
+        fields = [
+            "id",
+            "date",
+            "name",
+            "description",
+            "created_by",
+            "created_by_name",
+            "created_at",
+        ]
+        read_only_fields = ["created_at"]
+
+
+class OffLectureSerializer(serializers.ModelSerializer):
+    subject_name = serializers.CharField(source="subject.name", read_only=True)
+    subject_code = serializers.CharField(source="subject.code", read_only=True)
+    faculty_name = serializers.CharField(source="faculty.name", read_only=True)
+
+    class Meta:
+        model = OffLecture
+        fields = [
+            "id",
+            "subject",
+            "subject_name",
+            "subject_code",
+            "date",
+            "faculty",
+            "faculty_name",
+            "reason",
+            "created_at",
+        ]
+        read_only_fields = ["created_at"]

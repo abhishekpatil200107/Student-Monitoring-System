@@ -19,8 +19,11 @@ urlpatterns = [
     # Departments
     path("api/departments/", include("departments.urls")),
 
-    # Classes
+    # Classes, Semesters, Years & Divisions
     path("api/classes/", include("classes.urls")),
+    path("api/semesters/", include("classes.urls_semesters")),
+    path("api/years/", include("classes.urls_years")),
+    path("api/divisions/", include("classes.urls_divisions")),
 
     # Other APIs
     path("api/attendance/", include("attendance.urls")),

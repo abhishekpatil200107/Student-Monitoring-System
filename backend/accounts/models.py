@@ -14,6 +14,7 @@ class User(AbstractUser):
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
         INVITED = "INVITED", "Invited"
+        EMAIL_VERIFIED = "EMAIL_VERIFIED", "Email Verified"
         ACTIVE = "ACTIVE", "Active"
 
     role = models.CharField(
@@ -48,6 +49,36 @@ class User(AbstractUser):
     invitation_otp_created_at = models.DateTimeField(
         blank=True,
         null=True,
+    )
+
+    email_verification_token = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+    )
+
+    email_verification_token_created_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    email_verified = models.BooleanField(
+        default=False,
+    )
+
+    phone_otp = models.CharField(
+        max_length=6,
+        blank=True,
+        null=True,
+    )
+
+    phone_otp_created_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    phone_verified = models.BooleanField(
+        default=False,
     )
 
     created_at = models.DateTimeField(

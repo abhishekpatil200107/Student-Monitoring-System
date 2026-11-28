@@ -107,26 +107,44 @@ class StudentViewSet(viewsets.ModelViewSet):
 
     @action(
         detail=False,
-        methods=["get"],
+        methods=["get", "put", "patch"],
         permission_classes=[IsAuthenticated],
         url_path="me",
     )
     def me(self, request):
 
         try:
-
             student = Student.objects.get(
                 user=request.user
             )
-
         except Student.DoesNotExist:
-
             return Response(
                 {
                     "message": "Student profile not found."
                 },
                 status=404,
             )
+
+        if request.method in ["PUT", "PATCH"]:
+            data = request.data
+            name = data.get("name")
+            phone = data.get("phone")
+
+            if name is not None:
+                student.name = str(name).strip()
+                request.user.first_name = str(name).strip()
+                request.user.save(update_fields=["first_name"])
+
+            if phone is not None:
+                student.phone = str(phone).strip()
+                request.user.phone = str(phone).strip()
+                request.user.save(update_fields=["phone"])
+
+            for field in ["address", "blood_group", "dob", "gender", "guardian_name", "guardian_phone", "admission_year"]:
+                if hasattr(student, field) and field in data:
+                    setattr(student, field, data[field])
+
+            student.save()
 
         serializer = self.get_serializer(student)
 
@@ -169,6 +187,24 @@ class StudentViewSet(viewsets.ModelViewSet):
                 status=404,
             )
 
+        from classes.services import resolve_student_academic_state
+        from subjects.models import Subject
+        from subjects.serializers import SubjectSerializer
+
+        academic_state = resolve_student_academic_state(student)
+        curr_sem_str = str(academic_state["current_semester"])
+
+        # Subjects for student's class or department
+        subjects_qs = Subject.objects.none()
+        if student.class_relation:
+            subjects_qs = Subject.objects.filter(class_relation=student.class_relation)
+        elif student.department:
+            subjects_qs = Subject.objects.filter(department__iexact=student.department)
+
+        active_sem_subjects = subjects_qs.filter(semester=curr_sem_str)
+        if not active_sem_subjects.exists():
+            active_sem_subjects = subjects_qs
+
         return Response(
             {
                 "student": {
@@ -178,17 +214,22 @@ class StudentViewSet(viewsets.ModelViewSet):
                     "roll_no": student.roll_no,
                     "phone": student.phone,
                     "department": student.department,
-                    "year": student.year,
+                    "year": academic_state["effective_year"],
+                    "enrolled_year": student.year,
                     "division": student.division,
                     "attendance": student.attendance,
                     "status": student.status,
                     "approval_status": student.approval_status,
+                    "current_semester": academic_state["current_semester"],
+                    "academic_state": academic_state,
                     "class_name": (
                         student.class_relation.name
                         if student.class_relation
                         else None
                     ),
                 },
+
+                "current_semester_subjects": SubjectSerializer(active_sem_subjects, many=True).data,
 
                 "statistics": {
                     "attendance": student.attendance,

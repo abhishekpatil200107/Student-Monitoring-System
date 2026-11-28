@@ -5,14 +5,16 @@ import { Outlet } from "react-router-dom";
 
 function StudentLayout() {
   return (
-    <div className="app-shell flex min-h-screen bg-slate-50">
+    <div className="app-shell">
       <StudentSidebar />
 
-      <div className="min-w-0 flex-1 flex flex-col">
+      <div className="app-main-container">
         <Navbar portal="student" />
 
-        <main className="flex-1 overflow-auto p-6 sm:p-8 animate-fade-in">
-          <Outlet />
+        <main className="app-content-area">
+          <div className="w-full space-y-6">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

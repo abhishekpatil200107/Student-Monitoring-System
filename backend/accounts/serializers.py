@@ -24,7 +24,7 @@ class UserSerializer(serializers.ModelSerializer):
 
 class StudentRegistrationSerializer(serializers.Serializer):
 
-    username = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=150, required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, min_length=6)
 
     email = serializers.EmailField()
@@ -46,7 +46,7 @@ class StudentRegistrationSerializer(serializers.Serializer):
     )
 
     def validate_username(self, value):
-        if User.objects.filter(username=value).exists():
+        if value and User.objects.filter(username=value).exists():
             raise serializers.ValidationError(
                 "Username already exists."
             )
@@ -104,6 +104,17 @@ class StudentRegistrationSerializer(serializers.Serializer):
                 "class_id":
                     "Selected class does not belong to the selected department."
             })
+
+        # Ensure unique username derived from email or roll_no if not provided
+        username = attrs.get("username", "").strip()
+        if not username:
+            base_user = attrs["email"].split("@")[0]
+            candidate = base_user
+            idx = 1
+            while User.objects.filter(username=candidate).exists():
+                candidate = f"{base_user}_{attrs['roll_no']}_{idx}"
+                idx += 1
+            attrs["username"] = candidate
 
         attrs["department"] = department
         attrs["student_class"] = student_class

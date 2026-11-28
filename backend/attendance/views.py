@@ -6,29 +6,64 @@ import secrets
 import time
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
 from .models import (
     Attendance,
     AttendancePermission,
     CRAttendanceAccess,
+    CollegeHoliday,
+    OffLecture,
 )
 
 from .serializers import (
     AttendanceSerializer,
     AttendancePermissionSerializer,
     CRAttendanceAccessSerializer,
+    CollegeHolidaySerializer,
+    OffLectureSerializer,
 )
 
 from faculty.models import Faculty
 from students.models import Student
 from subjects.models import Subject
+
+
+def calculate_student_attendance_stats(student, subject=None):
+    """
+    Calculates attendance statistics for a student, excluding College Holidays
+    and Off Lectures.
+    """
+    holiday_dates = CollegeHoliday.objects.values_list("date", flat=True)
+    records = Attendance.objects.filter(student=student).exclude(date__in=holiday_dates)
+
+    if subject:
+        off_dates = OffLecture.objects.filter(subject=subject).values_list("date", flat=True)
+        records = records.filter(subject=subject).exclude(date__in=off_dates)
+    else:
+        off_lectures = OffLecture.objects.filter(
+            subject=OuterRef("subject"),
+            date=OuterRef("date")
+        )
+        records = records.exclude(Exists(off_lectures))
+
+    total = records.count()
+    present = records.filter(status="Present").count()
+    absent = records.filter(status="Absent").count()
+    percentage = round((present / total) * 100, 2) if total > 0 else 0.0
+
+    return {
+        "total": total,
+        "present": present,
+        "absent": absent,
+        "percentage": percentage,
+    }
 
 
 class AttendanceViewSet(viewsets.ModelViewSet):
@@ -116,22 +151,27 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         subject_id,
         faculty,
     ):
-
-        try:
-            subject = (
-                Subject.objects
-                .select_related(
-                    "class_relation",
-                )
-                .get(
-                    id=subject_id,
-                    faculty=faculty,
-                )
-            )
-        except Subject.DoesNotExist:
+        if not subject_id or str(subject_id).strip().lower() in ("undefined", "null", "all", "", "none"):
             return None
 
-        return subject
+        try:
+            sub_id_int = int(subject_id)
+            return (
+                Subject.objects
+                .select_related("class_relation")
+                .get(id=sub_id_int, faculty=faculty)
+            )
+        except (Subject.DoesNotExist, ValueError, TypeError):
+            sub_str = str(subject_id).strip()
+            return (
+                Subject.objects
+                .select_related("class_relation")
+                .filter(
+                    Q(name__iexact=sub_str) | Q(code__iexact=sub_str),
+                    faculty=faculty,
+                )
+                .first()
+            )
 
     def _get_approved_students(self, subject):
 
@@ -606,10 +646,22 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         if error:
             return error
 
+        holiday_dates = CollegeHoliday.objects.values_list("date", flat=True)
+        off_lectures = OffLecture.objects.filter(
+            subject=OuterRef("subject"),
+            date=OuterRef("date")
+        )
+
         records = (
             Attendance.objects
             .filter(
                 student=student
+            )
+            .exclude(
+                date__in=holiday_dates
+            )
+            .exclude(
+                Exists(off_lectures)
             )
             .select_related(
                 "subject"
@@ -627,17 +679,13 @@ class AttendanceViewSet(viewsets.ModelViewSet):
             status="Absent"
         ).count()
 
-        late = records.filter(
-            status="Late"
-        ).count()
-
         percentage = (
             round(
                 (present / total) * 100,
                 2,
             )
             if total > 0
-            else 0
+            else 0.0
         )
 
         serializer = self.get_serializer(
@@ -656,7 +704,6 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                     "total": total,
                     "present": present,
                     "absent": absent,
-                    "late": late,
                     "percentage": percentage,
                 },
                 "records": serializer.data,
@@ -701,38 +748,14 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         overall_absent = 0
 
         for subject in subjects:
-
-            records = Attendance.objects.filter(
-                student=student,
+            stats = calculate_student_attendance_stats(
+                student,
                 subject=subject,
             )
 
-            total = records.count()
-
-            present = records.filter(
-                status="Present"
-            ).count()
-
-            absent = records.filter(
-                status="Absent"
-            ).count()
-
-            late = records.filter(
-                status="Late"
-            ).count()
-
-            percentage = (
-                round(
-                    (present / total) * 100,
-                    2,
-                )
-                if total > 0
-                else 0
-            )
-
-            overall_total += total
-            overall_present += present
-            overall_absent += absent
+            overall_total += stats["total"]
+            overall_present += stats["present"]
+            overall_absent += stats["absent"]
 
             summary.append(
                 {
@@ -742,11 +765,10 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                         "name": subject.name,
                         "semester": subject.semester,
                     },
-                    "total": total,
-                    "present": present,
-                    "absent": absent,
-                    "late": late,
-                    "percentage": percentage,
+                    "total": stats["total"],
+                    "present": stats["present"],
+                    "absent": stats["absent"],
+                    "percentage": stats["percentage"],
                 }
             )
 
@@ -760,7 +782,7 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                 2,
             )
             if overall_total > 0
-            else 0
+            else 0.0
         )
 
         return Response(
@@ -799,7 +821,7 @@ class AttendanceViewSet(viewsets.ModelViewSet):
             "subject"
         )
 
-        if not subject_id:
+        if not subject_id or str(subject_id).strip().lower() in ("undefined", "null", "none", ""):
             return Response(
                 {
                     "message": "Subject is required."
@@ -856,6 +878,21 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         else:
             selected_date = timezone.localdate()
 
+        # Check College Holiday
+        holiday = CollegeHoliday.objects.filter(
+            date=selected_date
+        ).first()
+        is_college_holiday = bool(holiday)
+        holiday_name = holiday.name if holiday else None
+
+        # Check Off Lecture
+        off_lecture = OffLecture.objects.filter(
+            subject=subject,
+            date=selected_date,
+        ).first()
+        is_off_lecture = bool(off_lecture)
+        off_lecture_reason = off_lecture.reason if off_lecture else None
+
         students = self._get_approved_students(
             subject
         )
@@ -877,6 +914,14 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         student_data = []
 
         for student in students:
+            sub_stats = calculate_student_attendance_stats(
+                student,
+                subject=subject,
+            )
+            overall_stats = calculate_student_attendance_stats(
+                student,
+                subject=None,
+            )
 
             student_data.append(
                 {
@@ -887,6 +932,12 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                     "status": attendance_map.get(
                         student.id
                     ),
+                    "subject_attendance": sub_stats["percentage"],
+                    "subject_total": sub_stats["total"],
+                    "subject_present": sub_stats["present"],
+                    "overall_attendance": overall_stats["percentage"],
+                    "overall_total": overall_stats["total"],
+                    "overall_present": overall_stats["present"],
                 }
             )
 
@@ -906,10 +957,392 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                     ),
                 },
                 "date": selected_date,
+                "is_college_holiday": is_college_holiday,
+                "holiday_name": holiday_name,
+                "is_off_lecture": is_off_lecture,
+                "off_lecture_reason": off_lecture_reason,
                 "students": student_data,
             },
             status=status.HTTP_200_OK,
         )
+
+    # =========================================================
+    # ADMIN - STUDENT ATTENDANCE BY DEPARTMENT & SUBJECT
+    # =========================================================
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="admin-roster",
+        permission_classes=[IsAuthenticated],
+    )
+    def admin_roster(self, request):
+
+        if request.user.role != request.user.Role.ADMIN:
+            return Response(
+                {"message": "Only admins can access admin roster."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        department_id = request.query_params.get("department")
+        subject_id = request.query_params.get("subject")
+
+        students_qs = (
+            Student.objects
+            .filter(approval_status="APPROVED")
+            .select_related("department_relation", "class_relation")
+        )
+
+        if department_id:
+            try:
+                dept_num = int(department_id)
+                students_qs = students_qs.filter(
+                    Q(department_relation_id=dept_num) | Q(department=department_id)
+                )
+            except ValueError:
+                students_qs = students_qs.filter(department=department_id)
+
+        subject = None
+        if subject_id:
+            subject = (
+                Subject.objects
+                .filter(id=subject_id)
+                .select_related("class_relation")
+                .first()
+            )
+            if subject and subject.class_relation_id:
+                students_qs = students_qs.filter(class_relation_id=subject.class_relation_id)
+
+        student_list = list(students_qs.order_by("roll_no", "name"))
+        results = []
+        for student in student_list:
+            stats = calculate_student_attendance_stats(student, subject=subject)
+            overall_stats = calculate_student_attendance_stats(student, subject=None)
+            results.append({
+                "student_id": student.id,
+                "roll_no": student.roll_no,
+                "name": student.name,
+                "email": student.email,
+                "department": student.department_relation.name if student.department_relation else student.department,
+                "department_id": student.department_relation_id,
+                "class_name": student.class_relation.name if student.class_relation else None,
+                "year": student.year,
+                "division": student.division,
+                "subject_id": subject.id if subject else None,
+                "subject_name": subject.name if subject else None,
+                "subject_code": subject.code if subject else None,
+                "total": stats["total"],
+                "present": stats["present"],
+                "absent": stats["absent"],
+                "percentage": stats["percentage"],
+                "overall_total": overall_stats["total"],
+                "overall_present": overall_stats["present"],
+                "overall_percentage": overall_stats["percentage"],
+            })
+
+        return Response(results, status=status.HTTP_200_OK)
+
+    # =========================================================
+    # FACULTY - ATTENDANCE ANALYSIS & SUBJECT-WISE ROSTER
+    # =========================================================
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="faculty-analysis",
+        permission_classes=[IsAuthenticated],
+    )
+    def faculty_analysis(self, request):
+
+        faculty, error = self._get_faculty(request)
+        if error:
+            return error
+
+        my_subjects = list(
+            faculty.subjects
+            .all()
+            .select_related("class_relation", "class_relation__department")
+            .order_by("name")
+        )
+
+        class_ids = set(faculty.assigned_classes.values_list("id", flat=True)) | set(
+            s.class_relation_id for s in my_subjects if s.class_relation_id
+        )
+
+        dept_ids = set(faculty.departments.values_list("id", flat=True))
+        if getattr(faculty, "department_relation_id", None):
+            dept_ids.add(faculty.department_relation_id)
+
+        selected_subject_id = request.query_params.get("subject")
+        selected_subject = None
+        if selected_subject_id and str(selected_subject_id).strip().lower() not in ("undefined", "null", "all", "", "none"):
+            try:
+                sub_id_int = int(selected_subject_id)
+                selected_subject = next(
+                    (s for s in my_subjects if s.id == sub_id_int),
+                    None
+                )
+                if not selected_subject:
+                    selected_subject = faculty.subjects.filter(id=sub_id_int).first()
+            except (ValueError, TypeError):
+                sub_str = str(selected_subject_id).strip().lower()
+                selected_subject = next(
+                    (s for s in my_subjects if s.name.lower() == sub_str or s.code.lower() == sub_str),
+                    None
+                )
+
+        # Subject-wise statistics summary
+        subjects_summary = []
+        for s in my_subjects:
+            s_class_id = s.class_relation_id
+            if s_class_id:
+                s_students = list(
+                    Student.objects.filter(
+                        class_relation_id=s_class_id,
+                        approval_status="APPROVED",
+                        status="Active",
+                    )
+                )
+            else:
+                s_students = list(
+                    Student.objects.filter(
+                        Q(department=s.department) | Q(department_relation__name=s.department),
+                        approval_status="APPROVED",
+                        status="Active",
+                    )
+                )
+
+            s_pcts = []
+            s_eligible = 0
+            s_at_risk = 0
+            for stu in s_students:
+                stats = calculate_student_attendance_stats(stu, subject=s)
+                pct = stats["percentage"]
+                s_pcts.append(pct)
+                if pct >= 75:
+                    s_eligible += 1
+                else:
+                    s_at_risk += 1
+
+            avg_pct = round(sum(s_pcts) / len(s_pcts), 1) if s_pcts else 0.0
+
+            conducted_count = (
+                Attendance.objects
+                .filter(subject=s)
+                .values("date")
+                .distinct()
+                .count()
+            )
+
+            subjects_summary.append({
+                "id": s.id,
+                "name": s.name,
+                "code": s.code,
+                "department": s.department,
+                "semester": s.semester,
+                "class_id": s.class_relation_id,
+                "class_name": s.class_relation.name if s.class_relation else None,
+                "class_year": s.class_relation.year if s.class_relation else None,
+                "class_division": s.class_relation.division if s.class_relation else None,
+                "enrolled_count": len(s_students),
+                "conducted_count": conducted_count,
+                "average_attendance": avg_pct,
+                "eligible_count": s_eligible,
+                "at_risk_count": s_at_risk,
+            })
+
+        # Base student query for the roster
+        students_qs = Student.objects.filter(approval_status="APPROVED", status="Active").select_related("class_relation", "department_relation")
+
+        if selected_subject:
+            if selected_subject.class_relation_id:
+                students_qs = students_qs.filter(class_relation_id=selected_subject.class_relation_id)
+            else:
+                students_qs = students_qs.filter(
+                    Q(department=selected_subject.department) | Q(department_relation__name=selected_subject.department)
+                )
+        else:
+            q_dept = Q(department=faculty.department)
+            if dept_ids:
+                q_dept |= Q(department_relation_id__in=dept_ids)
+            students_qs = students_qs.filter(
+                Q(class_relation_id__in=class_ids) | q_dept
+            )
+
+        student_list = list(students_qs.order_by("roll_no", "name"))
+        roster_results = []
+
+        total_subject_pcts = []
+        total_overall_pcts = []
+
+        for stu in student_list:
+            if selected_subject:
+                sub_stats = calculate_student_attendance_stats(stu, subject=selected_subject)
+                subj_name = selected_subject.name
+                subj_code = selected_subject.code
+                subj_id = selected_subject.id
+            else:
+                matching_subj = next(
+                    (s for s in my_subjects if s.class_relation_id == stu.class_relation_id),
+                    my_subjects[0] if my_subjects else None
+                )
+                if matching_subj:
+                    sub_stats = calculate_student_attendance_stats(stu, subject=matching_subj)
+                    subj_name = matching_subj.name
+                    subj_code = matching_subj.code
+                    subj_id = matching_subj.id
+                else:
+                    sub_stats = {"total": 0, "present": 0, "absent": 0, "percentage": 0.0}
+                    subj_name = "Assigned Subject"
+                    subj_code = ""
+                    subj_id = None
+
+            overall_stats = calculate_student_attendance_stats(stu, subject=None)
+
+            faculty_sub_breakdown = []
+            for s in my_subjects:
+                if s.class_relation_id == stu.class_relation_id or not s.class_relation_id:
+                    st = calculate_student_attendance_stats(stu, subject=s)
+                    faculty_sub_breakdown.append({
+                        "subject_id": s.id,
+                        "subject_name": s.name,
+                        "subject_code": s.code,
+                        "total": st["total"],
+                        "present": st["present"],
+                        "absent": st["absent"],
+                        "percentage": st["percentage"],
+                    })
+
+            sub_pct = sub_stats["percentage"]
+            ov_pct = overall_stats["percentage"]
+            total_subject_pcts.append(sub_pct)
+            total_overall_pcts.append(ov_pct)
+
+            roster_results.append({
+                "student_id": stu.id,
+                "roll_no": stu.roll_no,
+                "name": stu.name,
+                "email": stu.email,
+                "department": stu.department_relation.name if stu.department_relation else stu.department,
+                "class_name": stu.class_relation.name if stu.class_relation else None,
+                "year": stu.year or (stu.class_relation.year if stu.class_relation else ""),
+                "division": stu.division or (stu.class_relation.division if stu.class_relation else "A"),
+                "subject_id": subj_id,
+                "subject_name": subj_name,
+                "subject_code": subj_code,
+                "conducted_lectures": sub_stats["total"],
+                "attended_lectures": sub_stats["present"],
+                "absent_lectures": sub_stats["absent"],
+                "subject_attendance_percentage": sub_pct,
+                "overall_conducted_lectures": overall_stats["total"],
+                "overall_attended_lectures": overall_stats["present"],
+                "overall_attendance_percentage": ov_pct,
+                "is_eligible": sub_pct >= 75,
+                "subjects_breakdown": faculty_sub_breakdown,
+            })
+
+        avg_subject_att = round(sum(total_subject_pcts) / len(total_subject_pcts), 1) if total_subject_pcts else 0.0
+        avg_overall_att = round(sum(total_overall_pcts) / len(total_overall_pcts), 1) if total_overall_pcts else 0.0
+        eligible_count = sum(1 for r in roster_results if r["is_eligible"])
+        at_risk_count = len(roster_results) - eligible_count
+
+        return Response({
+            "subjects_summary": subjects_summary,
+            "students_roster": roster_results,
+            "overview": {
+                "total_assigned_students": len(roster_results),
+                "total_assigned_subjects": len(my_subjects),
+                "average_subject_attendance": avg_subject_att,
+                "average_overall_attendance": avg_overall_att,
+                "eligible_count": eligible_count,
+                "at_risk_count": at_risk_count,
+            }
+        }, status=status.HTTP_200_OK)
+
+    # =========================================================
+    # FACULTY - TOGGLE OFF LECTURE
+    # =========================================================
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="toggle-off-lecture",
+        permission_classes=[IsAuthenticated],
+    )
+    def toggle_off_lecture(self, request):
+
+        faculty, error = self._get_faculty(
+            request
+        )
+
+        if error:
+            return error
+
+        subject_id = request.data.get("subject")
+        date_str = request.data.get("date")
+        reason = request.data.get("reason", "")
+
+        if not subject_id or not date_str:
+            return Response(
+                {
+                    "message": "subject and date are required."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        subject = self._get_subject_for_faculty(
+            subject_id,
+            faculty,
+        )
+
+        if not subject:
+            return Response(
+                {
+                    "message": (
+                        "Subject not found or not assigned to you."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        lecture_date = self._parse_date(date_str)
+        if not lecture_date:
+            return Response(
+                {
+                    "message": "Invalid date format. Use YYYY-MM-DD."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        off = OffLecture.objects.filter(
+            subject=subject,
+            date=lecture_date,
+        ).first()
+
+        if off:
+            off.delete()
+            return Response(
+                {
+                    "message": "Off lecture removed. Lecture is now marked active.",
+                    "is_off_lecture": False,
+                },
+                status=status.HTTP_200_OK,
+            )
+        else:
+            OffLecture.objects.create(
+                subject=subject,
+                faculty=faculty,
+                date=lecture_date,
+                reason=reason or "Lecture not conducted / Faculty on leave",
+            )
+            return Response(
+                {
+                    "message": "Lecture marked as Off Lecture. Excluded from attendance percentage.",
+                    "is_off_lecture": True,
+                    "reason": reason,
+                },
+                status=status.HTTP_200_OK,
+            )
 
     # =========================================================
     # FACULTY - MARK MANUAL ATTENDANCE
@@ -2064,9 +2497,17 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         )
 
         if existing_access:
+            session_still_active = (
+                existing_access.is_active
+                and not existing_access.completed_at
+                and existing_access.expires_at > now
+                and existing_access.session_expires_at
+                and existing_access.session_expires_at > now
+            )
 
-            if existing_access.expires_at > now:
+            force_new = request.data.get("force_new", False)
 
+            if session_still_active and not force_new:
                 response_data = (
                     self._attendance_session_response(
                         existing_access
@@ -2565,6 +3006,9 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                         attendance
                     ).data
                 ),
+                "subject_name": subject.name,
+                "subject_code": subject.code,
+                "verified_at": timezone.now().isoformat(),
                 "distance_meters": round(
                     distance,
                     2,
@@ -2909,3 +3353,51 @@ class AttendanceViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class CollegeHolidayViewSet(viewsets.ModelViewSet):
+    queryset = CollegeHoliday.objects.all().order_by("-date")
+    serializer_class = CollegeHolidaySerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        if request.user.role != request.user.Role.ADMIN:
+            return Response(
+                {"message": "Only admins can add college holidays."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().create(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if request.user.role != request.user.Role.ADMIN:
+            return Response(
+                {"message": "Only admins can delete college holidays."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+class OffLectureViewSet(viewsets.ModelViewSet):
+    queryset = OffLecture.objects.all().order_by("-date")
+    serializer_class = OffLectureSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = OffLecture.objects.all().order_by("-date")
+        if user.role == user.Role.FACULTY and hasattr(user, "faculty_profile"):
+            qs = qs.filter(faculty=user.faculty_profile)
+        subject_id = self.request.query_params.get("subject")
+        if subject_id:
+            qs = qs.filter(subject_id=subject_id)
+        date_param = self.request.query_params.get("date")
+        if date_param:
+            qs = qs.filter(date=date_param)
+        return qs
+
+    def perform_create(self, serializer):
+        faculty = getattr(self.request.user, "faculty_profile", None)
+        serializer.save(faculty=faculty)

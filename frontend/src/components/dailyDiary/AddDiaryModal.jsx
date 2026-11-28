@@ -1,323 +1,261 @@
 import { useEffect, useState } from "react";
+import { X, BookOpen, User, Calendar, Clock, CheckCircle2 } from "lucide-react";
+import toast from "react-hot-toast";
 import { createDailyDiary } from "../../services/dailyDiaryService";
 import { getStudents } from "../../services/studentService";
+import Button from "../ui/Button";
 
-function AddDiaryModal({ open, onClose, onSuccess }) {
-    const [students, setStudents] = useState([]);
+function AddDiaryModal({ open, onClose, onSuccess, reload }) {
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-    const [form, setForm] = useState({
-        student: "",
-        subject: "",
-        date: "",
-        study_hours: "",
-        homework: "",
-        status: "Pending",
-    });
+  const [form, setForm] = useState({
+    student: "",
+    subject: "",
+    date: new Date().toISOString().split("T")[0],
+    study_hours: "2",
+    homework: "",
+    topics: "",
+    remarks: "",
+    parent_signature: false,
+    status: "Pending",
+  });
 
-    // Load students whenever modal opens
-    useEffect(() => {
-        if (open) {
-            loadStudents();
-        }
-    }, [open]);
+  useEffect(() => {
+    if (open) {
+      loadStudents();
+    }
+  }, [open]);
 
-    const loadStudents = async () => {
-        try {
-            const data = await getStudents();
+  const loadStudents = async () => {
+    try {
+      const data = await getStudents();
+      setStudents(Array.isArray(data) ? data : data.results || []);
+    } catch (err) {
+      console.error("Error loading students:", err);
+    }
+  };
 
-            console.log("Students API:", data);
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setForm((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? checked : value,
+    }));
+  };
 
-            setStudents(data);
-        } catch (err) {
-            console.error("Error loading students:", err);
-        }
-    };
-
-    // Handle input changes
-    const handleChange = (e) => {
-        setForm({
-            ...form,
-            [e.target.name]: e.target.value,
-        });
-    };
-
-    // Submit diary
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-
-        try {
-            const diaryData = {
-                ...form,
-                study_hours: Number(form.study_hours),
-            };
-
-            console.log("Creating diary:", diaryData);
-
-            await createDailyDiary(diaryData);
-
-            console.log("Diary created successfully");
-
-            // Reset form
-            setForm({
-                student: "",
-                subject: "",
-                date: "",
-                study_hours: "",
-                homework: "",
-                status: "Pending",
-            });
-
-            // Reload diary table
-            if (onSuccess) {
-                await onSuccess();
-            }
-
-            // Close modal
-            onClose();
-        } catch (err) {
-            console.error("Create diary error:", err);
-
-            if (err.response) {
-                console.error("Backend response:", err.response.data);
-            }
-        }
-    };
-
-    // Don't render when closed
-    if (!open) {
-        return null;
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.student || !form.subject || !form.date) {
+      toast.error("Please fill in the required fields.");
+      return;
     }
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    try {
+      setLoading(true);
+      const diaryData = {
+        ...form,
+        study_hours: Number(form.study_hours) || 0,
+      };
 
-            {/* Modal */}
-            <div className="w-full max-w-2xl rounded-xl bg-white p-8 shadow-xl">
+      await createDailyDiary(diaryData);
+      toast.success("Daily diary entry logged successfully!");
 
-                {/* Header */}
-                <div className="mb-6 flex items-center justify-between">
+      setForm({
+        student: "",
+        subject: "",
+        date: new Date().toISOString().split("T")[0],
+        study_hours: "2",
+        homework: "",
+        topics: "",
+        remarks: "",
+        parent_signature: false,
+        status: "Pending",
+      });
 
-                    <h2 className="text-2xl font-bold text-slate-800">
-                        Add Daily Diary
-                    </h2>
+      if (onSuccess) await onSuccess();
+      if (reload) await reload();
+      onClose();
+    } catch (err) {
+      console.error("Create diary error:", err);
+      toast.error("Failed to create diary entry.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="text-2xl text-slate-500 transition hover:text-slate-800"
-                    >
-                        ×
-                    </button>
+  if (!open) return null;
 
-                </div>
-
-                {/* Form */}
-                <form
-                    onSubmit={handleSubmit}
-                    className="space-y-5"
-                >
-
-                    {/* Student + Subject */}
-                    <div className="grid gap-5 md:grid-cols-2">
-
-                        {/* Student */}
-                        <div>
-                            <label className="mb-2 block font-medium text-slate-700">
-                                Student
-                            </label>
-
-                            <select
-                                name="student"
-                                value={form.student}
-                                onChange={handleChange}
-                                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                                required
-                            >
-                                <option value="">
-                                    Select Student
-                                </option>
-
-                                {students.map((student) => (
-                                    <option
-                                        key={student.id}
-                                        value={student.id}
-                                    >
-                                        {student.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Subject */}
-                        <div>
-                            <label className="mb-2 block font-medium text-slate-700">
-                                Subject
-                            </label>
-
-                            <input
-                                type="text"
-                                name="subject"
-                                value={form.subject}
-                                onChange={handleChange}
-                                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                                placeholder="Enter subject"
-                                required
-                            />
-                        </div>
-
-                        {/* Date */}
-                        <div>
-                            <label className="mb-2 block font-medium text-slate-700">
-                                Date
-                            </label>
-
-                            <input
-                                type="date"
-                                name="date"
-                                value={form.date}
-                                onChange={handleChange}
-                                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                                required
-                            />
-                        </div>
-
-                        {/* Study Hours */}
-                        <div>
-                            <label className="mb-2 block font-medium text-slate-700">
-                                Study Hours
-                            </label>
-
-                            <input
-                                type="number"
-                                name="study_hours"
-                                value={form.study_hours}
-                                onChange={handleChange}
-                                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                                min="0"
-                                step="0.5"
-                                placeholder="e.g. 3"
-                                required
-                            />
-                        </div>
-
-                    </div>
-
-                    {/* Homework */}
-                    <div>
-                        <label className="mb-2 block font-medium text-slate-700">
-                            Homework
-                        </label>
-
-                        <textarea
-                            rows={4}
-                            name="homework"
-                            value={form.homework}
-                            onChange={handleChange}
-                            className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                            placeholder="Enter homework details"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="mb-2 block font-medium text-slate-700">
-                            Topics
-                        </label>
-
-                        <textarea
-                            rows={3}
-                            name="topics"
-                            value={form.topics}
-                            onChange={handleChange}
-                            className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                            placeholder="What topics did the student study?"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="mb-2 block font-medium text-slate-700">
-                            Remarks
-                        </label>
-
-                        <textarea
-                            rows={3}
-                            name="remarks"
-                            value={form.remarks}
-                            onChange={handleChange}
-                            className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                            placeholder="Enter remarks"
-                        />
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <input
-                            type="checkbox"
-                            name="parent_signature"
-                            checked={form.parent_signature}
-                            onChange={(e) =>
-                                setForm({
-                                    ...form,
-                                    parent_signature: e.target.checked,
-                                })
-                            }
-                            className="h-5 w-5"
-                        />
-
-                        <label className="font-medium text-slate-700">
-                            Parent Signature Verified
-                        </label>
-                    </div>
-
-                    {/* Status */}
-                    <div>
-                        <label className="mb-2 block font-medium text-slate-700">
-                            Status
-                        </label>
-
-                        <select
-                            name="status"
-                            value={form.status}
-                            onChange={handleChange}
-                            className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
-                        >
-                            <option value="Completed">
-                                Completed
-                            </option>
-
-                            <option value="Pending">
-                                Pending
-                            </option>
-
-                            <option value="Incomplete">
-                                Incomplete
-                            </option>
-                        </select>
-                    </div>
-
-                    {/* Buttons */}
-                    <div className="flex justify-end gap-3 border-t pt-5">
-
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="rounded-lg border border-slate-300 px-5 py-3 transition hover:bg-slate-100"
-                        >
-                            Cancel
-                        </button>
-
-                        <button
-                            type="submit"
-                            className="rounded-lg bg-blue-600 px-6 py-3 font-medium text-white transition hover:bg-blue-700"
-                        >
-                            Save Diary
-                        </button>
-
-                    </div>
-
-                </form>
-
-            </div>
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-fade-in">
+      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-slate-200">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-slate-800">
+              New Study Diary Entry
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Record self-study hours, syllabus topics covered, and homework status.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+          >
+            <X size={18} />
+          </button>
         </div>
-    );
+
+        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              Student *
+            </label>
+            <select
+              name="student"
+              value={form.student}
+              onChange={handleChange}
+              required
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+            >
+              <option value="">Select Student</option>
+              {students.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.name} ({st.roll_no})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Subject *
+              </label>
+              <input
+                type="text"
+                name="subject"
+                placeholder="e.g. Data Structures"
+                value={form.subject}
+                onChange={handleChange}
+                required
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Study Date *
+              </label>
+              <input
+                type="date"
+                name="date"
+                value={form.date}
+                onChange={handleChange}
+                required
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Study Hours
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                max="24"
+                name="study_hours"
+                placeholder="e.g. 2.5"
+                value={form.study_hours}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Status
+              </label>
+              <select
+                name="status"
+                value={form.status}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+              >
+                <option value="Completed">Completed</option>
+                <option value="Pending">Pending</option>
+                <option value="Incomplete">Incomplete</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              Topics Covered
+            </label>
+            <input
+              type="text"
+              name="topics"
+              placeholder="e.g. Binary Search Trees and Traversal algorithms"
+              value={form.topics}
+              onChange={handleChange}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              Homework & Notes
+            </label>
+            <textarea
+              name="homework"
+              rows={2}
+              placeholder="Enter homework exercises or practice problems..."
+              value={form.homework}
+              onChange={handleChange}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 resize-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <input
+              type="checkbox"
+              id="add_parent_signature"
+              name="parent_signature"
+              checked={form.parent_signature}
+              onChange={handleChange}
+              className="rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+            />
+            <label htmlFor="add_parent_signature" className="text-xs font-medium text-slate-700 cursor-pointer">
+              Parent / Guardian Verified & Signed
+            </label>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+            <Button variant="secondary" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={loading}
+              icon={CheckCircle2}
+              iconPosition="right"
+              className="font-bold shadow-sm"
+            >
+              Save Diary Entry
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 }
 
 export default AddDiaryModal;

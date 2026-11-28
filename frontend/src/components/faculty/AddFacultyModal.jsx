@@ -1,23 +1,10 @@
 import { useEffect, useState } from "react";
+import { Mail, Phone, Building2, User, Briefcase, GraduationCap, Copy, Check, Sparkles, X, Send } from "lucide-react";
+import toast from "react-hot-toast";
+
 import api from "../../services/api";
-
-const initialState = {
-  employee_id: "",
-  name: "",
-  email: "",
-  phone: "",
-  department_id: "",
-  designation: "",
-  qualification: "",
-  experience: 0,
-  joining_date: "",
-  status: "Active",
-
-  username: "",
-  password: "",
-
-  assigned_classes: [],
-};
+import { inviteFaculty } from "../../services/facultyService";
+import Button from "../ui/Button";
 
 function AddFacultyModal({
   open,
@@ -25,665 +12,439 @@ function AddFacultyModal({
   onSave,
   editingFaculty,
 }) {
-  const [form, setForm] = useState(initialState);
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [selectedDeptIds, setSelectedDeptIds] = useState([]);
+
+  // Edit-only fields
+  const [name, setName] = useState("");
+  const [designation, setDesignation] = useState("Assistant Professor");
+  const [qualification, setQualification] = useState("");
+  const [experience, setExperience] = useState(0);
 
   const [departments, setDepartments] = useState([]);
-  const [classes, setClasses] = useState([]);
-
-  const [loadingData, setLoadingData] = useState(false);
+  const [loadingDepts, setLoadingDepts] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // -----------------------------------------
-  // Load departments/classes
-  // -----------------------------------------
+  // Success invitation result modal state
+  const [inviteResult, setInviteResult] = useState(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     if (!open) return;
 
-    const loadData = async () => {
+    const loadDepartments = async () => {
       try {
-        setLoadingData(true);
-
-        const [
-          departmentResponse,
-          classResponse,
-        ] = await Promise.all([
-          api.get("/departments/"),
-          api.get("/classes/"),
-        ]);
-
-        setDepartments(
-          departmentResponse.data.results ||
-            departmentResponse.data
-        );
-
-        setClasses(
-          classResponse.data.results ||
-            classResponse.data
-        );
-      } catch (error) {
-        console.error(
-          "Failed to load departments/classes:",
-          error
-        );
+        setLoadingDepts(true);
+        const res = await api.get("/departments/");
+        const list = res.data.results || res.data || [];
+        setDepartments(list);
+        if (editingFaculty) {
+          const initIds =
+            editingFaculty.departments_details?.map((d) => d.id) ||
+            (editingFaculty.department_relation_id ? [editingFaculty.department_relation_id] : []);
+          setSelectedDeptIds(initIds);
+        } else if (list.length > 0 && selectedDeptIds.length === 0) {
+          setSelectedDeptIds([list[0].id]);
+        }
+      } catch (err) {
+        console.error("Failed to load departments:", err);
       } finally {
-        setLoadingData(false);
+        setLoadingDepts(false);
       }
     };
 
-    loadData();
-  }, [open]);
+    loadDepartments();
 
-  // -----------------------------------------
-  // Load faculty data when editing
-  // -----------------------------------------
-
-  useEffect(() => {
-    if (!open) return;
-
-    if (!editingFaculty) {
-      setForm(initialState);
-      return;
+    if (editingFaculty) {
+      setEmail(editingFaculty.email || "");
+      setPhone(editingFaculty.phone || "");
+      const initIds =
+        editingFaculty.departments_details?.map((d) => d.id) ||
+        (editingFaculty.department_relation_id ? [editingFaculty.department_relation_id] : []);
+      setSelectedDeptIds(initIds);
+      setName(editingFaculty.name || "");
+      setDesignation(editingFaculty.designation || "Assistant Professor");
+      setQualification(editingFaculty.qualification || "");
+      setExperience(editingFaculty.experience || 0);
+    } else {
+      setEmail("");
+      setPhone("");
+      setName("");
+      setDesignation("Assistant Professor");
+      setQualification("");
+      setExperience(0);
+      setInviteResult(null);
+      setCopiedLink(false);
     }
-
-    console.log(
-      "EDITING FACULTY:",
-      editingFaculty
-    );
-
-    setForm({
-      employee_id:
-        editingFaculty.employee_id || "",
-
-      name:
-        editingFaculty.name || "",
-
-      email:
-        editingFaculty.email || "",
-
-      phone:
-        editingFaculty.phone || "",
-
-      /*
-       * IMPORTANT:
-       *
-       * department_id comes from
-       * department_relation.
-       *
-       * If backend returns department_relation,
-       * use that.
-       *
-       * Otherwise use department_id if available.
-       */
-      department_id:
-        editingFaculty.department_id ||
-        editingFaculty.department_relation ||
-        "",
-
-      designation:
-        editingFaculty.designation || "",
-
-      qualification:
-        editingFaculty.qualification || "",
-
-      experience:
-        editingFaculty.experience ?? 0,
-
-      joining_date:
-        editingFaculty.joining_date || "",
-
-      status:
-        editingFaculty.status || "Active",
-
-      /*
-       * Username/password are NOT edited.
-       */
-      username: "",
-      password: "",
-
-      assigned_classes:
-        Array.isArray(
-          editingFaculty.assigned_classes
-        )
-          ? editingFaculty.assigned_classes.map(
-              (id) => Number(id)
-            )
-          : [],
-    });
   }, [open, editingFaculty]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
 
   if (!open) return null;
 
-  // -----------------------------------------
-  // Normal input
-  // -----------------------------------------
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-  const handleChange = (e) => {
-    const {
-      name,
-      value,
-    } = e.target;
-
-    setForm((previous) => ({
-      ...previous,
-      [name]:
-        name === "experience"
-          ? Number(value)
-          : value,
-    }));
-  };
-
-  // -----------------------------------------
-  // Department
-  // -----------------------------------------
-
-  const handleDepartmentChange = (e) => {
-    const departmentId = e.target.value;
-
-    setForm((previous) => ({
-      ...previous,
-      department_id: departmentId,
-      assigned_classes: [],
-    }));
-  };
-
-  // -----------------------------------------
-  // Classes
-  // -----------------------------------------
-
-  const handleClassChange = (e) => {
-    const classId = Number(
-      e.target.value
-    );
-
-    setForm((previous) => {
-      const alreadySelected =
-        previous.assigned_classes.includes(
-          classId
-        );
-
-      const updatedClasses =
-        alreadySelected
-          ? previous.assigned_classes.filter(
-              (id) => id !== classId
-            )
-          : [
-              ...previous.assigned_classes,
-              classId,
-            ];
-
-      return {
-        ...previous,
-        assigned_classes:
-          updatedClasses,
-      };
-    });
-  };
-
-  // -----------------------------------------
-  // Save
-  // -----------------------------------------
-
-  const handleSubmit = async () => {
-    /*
-     * Basic frontend validation
-     */
-
-    if (!form.employee_id.trim()) {
-      alert("Employee ID is required.");
+    if (!email.trim()) {
+      toast.error("Faculty email address is required.");
       return;
     }
 
-    if (!form.name.trim()) {
-      alert("Faculty name is required.");
+    if (!phone.trim()) {
+      toast.error("Faculty mobile phone number is required.");
       return;
     }
-
-    if (!form.email.trim()) {
-      alert("Email is required.");
-      return;
-    }
-
-    if (!form.department_id) {
-      alert("Please select a department.");
-      return;
-    }
-
-    if (!form.designation) {
-      alert("Please select a designation.");
-      return;
-    }
-
-    /*
-     * Username/password are required
-     * ONLY when creating faculty.
-     */
-
-    if (!editingFaculty) {
-      if (!form.username.trim()) {
-        alert("Username is required.");
-        return;
-      }
-
-      if (!form.password.trim()) {
-        alert("Password is required.");
-        return;
-      }
-    }
-
-    /*
-     * Prepare data
-     */
-
-    const data = {
-      employee_id: form.employee_id,
-      name: form.name,
-      email: form.email,
-      phone: form.phone,
-
-      department_id:
-        Number(form.department_id),
-
-      designation: form.designation,
-
-      qualification:
-        form.qualification,
-
-      experience:
-        Number(form.experience),
-
-      joining_date:
-        form.joining_date || null,
-
-      status: form.status,
-
-      assigned_classes:
-        form.assigned_classes,
-    };
-
-    /*
-     * Only send login details when creating.
-     */
-
-    if (!editingFaculty) {
-      data.username =
-        form.username;
-
-      data.password =
-        form.password;
-    }
-
-    console.log(
-      "FACULTY DATA BEING SENT:",
-      data
-    );
 
     try {
       setSaving(true);
 
-      await onSave(data);
+      if (editingFaculty) {
+        // Edit mode
+        await onSave({
+          email: email.trim(),
+          phone: phone.trim(),
+          department_ids: selectedDeptIds,
+          department_id: selectedDeptIds[0] || null,
+          name: name.trim(),
+          designation,
+          qualification: qualification.trim(),
+          experience: Number(experience) || 0,
+        });
+        toast.success("Faculty profile updated successfully!");
+        onClose();
+      } else {
+        // Invite mode: Admin only provides Email and Mobile (and Department)
+        const res = await inviteFaculty({
+          email: email.trim(),
+          phone: phone.trim(),
+          department_ids: selectedDeptIds,
+          department_id: selectedDeptIds[0] || null,
+        });
 
-      setForm(initialState);
-    } catch (error) {
-      console.error(
-        "SAVE FACULTY ERROR:",
-        error.response?.data ||
-          error
-      );
+        const fullLink = `${window.location.origin}${res.verification_link || `/faculty/verify-email?token=${res.verification_token}&email=${res.email}`}`;
+
+        setInviteResult({
+          email: res.email,
+          phone: res.phone,
+          verificationLink: fullLink,
+          otp: res.otp,
+        });
+
+        toast.success(`Verification link generated for ${res.email}!`);
+        if (onSave) onSave(res);
+      }
+    } catch (err) {
+      console.error("Save faculty error:", err);
+      const msg = err.response?.data?.message || err.response?.data?.email?.[0] || "Failed to add faculty.";
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   };
 
-  // -----------------------------------------
-  // Filter classes
-  // -----------------------------------------
-
-  const filteredClasses =
-    classes.filter(
-      (item) =>
-        String(item.department) ===
-        String(form.department_id)
-    );
-
-  // -----------------------------------------
-  // UI
-  // -----------------------------------------
+  const handleCopyLink = () => {
+    if (!inviteResult?.verificationLink) return;
+    navigator.clipboard.writeText(inviteResult.verificationLink);
+    setCopiedLink(true);
+    toast.success("Verification link copied to clipboard!");
+    setTimeout(() => setCopiedLink(false), 2500);
+  };
 
   return (
-    <div className="faculty-modal fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-6">
-
-      <div className="faculty-modal-panel max-h-[90dvh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white p-8 shadow-xl">
-
+    <div className="modal-overlay">
+      <div className="modal-panel max-w-lg p-6 sm:p-7">
         {/* Header */}
-
-        <div className="mb-6 flex items-center justify-between">
-
-          <h2 className="text-2xl font-bold">
-            {editingFaculty
-              ? "Edit Faculty"
-              : "Add Faculty"}
-          </h2>
-
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+              <Mail size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-800">
+                {editingFaculty ? "Edit Faculty Profile" : "Add Faculty & Send Verification"}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {editingFaculty
+                  ? "Update faculty profile and teaching allocations"
+                  : "Invite faculty using their email & mobile phone"}
+              </p>
+            </div>
+          </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-2xl"
-            disabled={saving}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
           >
-            ✕
+            <X size={18} />
           </button>
-
         </div>
 
-        {loadingData ? (
-
-          <div className="py-10 text-center">
-            Loading departments and classes...
-          </div>
-
-        ) : (
-
-          <div className="space-y-8">
-
-            {/* Faculty Information */}
-
-            <div>
-
-              <h3 className="mb-4 text-lg font-semibold text-slate-800">
-                Faculty Information
-              </h3>
-
-              <div className="grid gap-5 md:grid-cols-2">
-
-                <input
-                  name="employee_id"
-                  placeholder="Employee ID"
-                  value={form.employee_id}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                />
-
-                <input
-                  name="name"
-                  placeholder="Faculty Name"
-                  value={form.name}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                />
-
-                <input
-                  name="email"
-                  type="email"
-                  placeholder="Email"
-                  value={form.email}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                />
-
-                <input
-                  name="phone"
-                  placeholder="Phone"
-                  value={form.phone}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                />
-
-                {/* Department */}
-
-                <select
-                  name="department_id"
-                  value={form.department_id}
-                  onChange={
-                    handleDepartmentChange
-                  }
-                  className="rounded-lg border p-3"
-                >
-
-                  <option value="">
-                    Select Department
-                  </option>
-
-                  {departments.map(
-                    (department) => (
-
-                      <option
-                        key={department.id}
-                        value={department.id}
-                      >
-                        {department.name}
-                      </option>
-
-                    )
-                  )}
-
-                </select>
-
-                {/* Designation */}
-
-                <select
-                  name="designation"
-                  value={form.designation}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                >
-
-                  <option value="">
-                    Designation
-                  </option>
-
-                  <option value="Professor">
-                    Professor
-                  </option>
-
-                  <option value="Associate Professor">
-                    Associate Professor
-                  </option>
-
-                  <option value="Assistant Professor">
-                    Assistant Professor
-                  </option>
-
-                  <option value="Lecturer">
-                    Lecturer
-                  </option>
-
-                </select>
-
-                <input
-                  name="qualification"
-                  placeholder="Qualification"
-                  value={form.qualification}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                />
-
-                <input
-                  type="number"
-                  name="experience"
-                  placeholder="Experience"
-                  value={form.experience}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                />
-
-                <input
-                  type="date"
-                  name="joining_date"
-                  value={form.joining_date}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                />
-
-                <select
-                  name="status"
-                  value={form.status}
-                  onChange={handleChange}
-                  className="rounded-lg border p-3"
-                >
-
-                  <option value="Active">
-                    Active
-                  </option>
-
-                  <option value="Inactive">
-                    Inactive
-                  </option>
-
-                </select>
-
+        {/* If Invitation Link was just generated, show Success Screen with 1-click Copy */}
+        {inviteResult ? (
+          <div className="space-y-4 py-2">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 text-center space-y-2">
+              <div className="mx-auto h-12 w-12 rounded-full bg-emerald-600 text-white flex items-center justify-center">
+                <Check size={24} strokeWidth={3} />
               </div>
-
+              <h3 className="text-base font-bold text-emerald-950">
+                Verification Request Generated!
+              </h3>
+              <p className="text-xs text-emerald-800">
+                An invitation email has been recorded for{" "}
+                <strong className="text-emerald-950">{inviteResult.email}</strong>.
+              </p>
             </div>
 
-            {/* Login */}
-
-            {!editingFaculty && (
-
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
               <div>
-
-                <h3 className="mb-4 text-lg font-semibold text-slate-800">
-                  Faculty Login
-                </h3>
-
-                <div className="grid gap-5 md:grid-cols-2">
-
+                <p className="text-xs font-bold text-slate-700 mb-1">Faculty Verification Link:</p>
+                <div className="flex items-center gap-2">
                   <input
-                    name="username"
-                    placeholder="Username"
-                    value={form.username}
-                    onChange={handleChange}
-                    className="rounded-lg border p-3"
+                    type="text"
+                    readOnly
+                    value={inviteResult.verificationLink}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-mono text-slate-700 select-all"
                   />
-
-                  <input
-                    name="password"
-                    type="password"
-                    placeholder="Temporary Password"
-                    value={form.password}
-                    onChange={handleChange}
-                    className="rounded-lg border p-3"
-                  />
-
+                  <Button
+                    type="button"
+                    variant={copiedLink ? "primary" : "secondary"}
+                    size="sm"
+                    icon={copiedLink ? Check : Copy}
+                    onClick={handleCopyLink}
+                    className="shrink-0 text-xs font-bold"
+                  >
+                    {copiedLink ? "Copied" : "Copy Link"}
+                  </Button>
                 </div>
-
               </div>
 
+              <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                <span>Registered Mobile Phone:</span>
+                <strong className="text-slate-800">{inviteResult.phone}</strong>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 text-xs text-indigo-900 flex items-start gap-2">
+              <Sparkles size={16} className="text-indigo-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Next Step:</strong> Faculty will open this link to verify their email, receive
+                a mobile OTP on {inviteResult.phone}, set their password, and update their profile.
+                After that, assign their classes and subjects!
+              </span>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={onClose}
+                className="w-full justify-center font-bold"
+              >
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {!editingFaculty && (
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5 text-xs text-emerald-900 flex items-start gap-2.5">
+                <Sparkles size={16} className="text-emerald-700 shrink-0 mt-0.5" />
+                <p>
+                  <strong>Admin Quick Add:</strong> You only need to enter the faculty's{" "}
+                  <strong>Email</strong> and <strong>Mobile Phone</strong>. The faculty will verify
+                  their email and mobile OTP, set their password, and enter their profile details.
+                </p>
+              </div>
             )}
 
-            {/* Assigned Classes */}
-
+            {/* Faculty Email */}
             <div>
-
-              <h3 className="mb-4 text-lg font-semibold text-slate-800">
-                Assigned Classes
-              </h3>
-
-              {!form.department_id ? (
-
-                <p className="text-sm text-slate-500">
-                  Select a department first.
-                </p>
-
-              ) : filteredClasses.length === 0 ? (
-
-                <p className="text-sm text-slate-500">
-                  No classes found for this department.
-                </p>
-
-              ) : (
-
-                <div className="grid gap-3 md:grid-cols-2">
-
-                  {filteredClasses.map(
-                    (item) => (
-
-                      <label
-                        key={item.id}
-                        className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 hover:bg-slate-50"
-                      >
-
-                        <input
-                          type="checkbox"
-                          value={item.id}
-                          checked={form.assigned_classes.includes(
-                            item.id
-                          )}
-                          onChange={
-                            handleClassChange
-                          }
-                          className="h-4 w-4"
-                        />
-
-                        <div>
-
-                          <p className="font-medium">
-                            {item.name}
-                          </p>
-
-                          <p className="text-sm text-slate-500">
-                            {item.year}
-                            {item.division
-                              ? ` • Division ${item.division}`
-                              : ""}
-                          </p>
-
-                        </div>
-
-                      </label>
-
-                    )
-                  )}
-
-                </div>
-
-              )}
-
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Faculty Email Address *
+              </label>
+              <div className="relative">
+                <Mail
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="faculty@college.edu"
+                  required
+                  disabled={Boolean(editingFaculty)}
+                  className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 disabled:bg-slate-100"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Verification link will be dispatched to this institutional address.
+              </p>
             </div>
 
-          </div>
+            {/* Mobile Phone Number */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Faculty Mobile Phone Number *
+              </label>
+              <div className="relative">
+                <Phone
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 9876543210"
+                  required
+                  className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-slate-400">
+                One-Time Password (OTP) will be sent to this phone number during authentication.
+              </p>
+            </div>
 
+            {/* Department (MBA, MCA, BBA, BCA, CSE, etc.) - Multi-select */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <Building2 size={14} className="text-emerald-600" />
+                  <span>Assigned Departments (Select Multiple)</span>
+                </label>
+                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                  {selectedDeptIds.length} Selected
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50/50">
+                {departments.map((d) => {
+                  const isChecked = selectedDeptIds.includes(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDeptIds((prev) =>
+                          prev.includes(d.id)
+                            ? prev.length > 1
+                              ? prev.filter((id) => id !== d.id)
+                              : prev
+                            : [...prev, d.id]
+                        );
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer border ${
+                        isChecked
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                          : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                      }`}
+                    >
+                      <span>{d.code}</span>
+                      {isChecked && <Check size={11} strokeWidth={3} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Additional Fields if Editing Existing Faculty */}
+            {editingFaculty && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Faculty Full Name
+                  </label>
+                  <div className="relative">
+                    <User
+                      size={15}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Dr. Rajesh Kulkarni"
+                      className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Designation
+                    </label>
+                    <select
+                      value={designation}
+                      onChange={(e) => setDesignation(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="Assistant Professor">Assistant Professor</option>
+                      <option value="Associate Professor">Associate Professor</option>
+                      <option value="Professor">Professor</option>
+                      <option value="Lecturer">Lecturer</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Experience (Years)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={experience}
+                      onChange={(e) => setExperience(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Qualification
+                  </label>
+                  <input
+                    type="text"
+                    value={qualification}
+                    onChange={(e) => setQualification(e.target.value)}
+                    placeholder="e.g. Ph.D, MBA, MCA, M.Tech"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4 mt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onClose}
+                className="text-xs font-semibold"
+              >
+                Cancel
+              </Button>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={saving}
+                icon={editingFaculty ? Check : Send}
+                className="text-xs font-bold shadow-md shadow-emerald-600/20"
+              >
+                {saving
+                  ? "Processing..."
+                  : editingFaculty
+                  ? "Update Faculty"
+                  : "Send Login & Verification Link"}
+              </Button>
+            </div>
+          </form>
         )}
-
-        {/* Buttons */}
-
-        <div className="mt-8 flex justify-end gap-3">
-
-          <button
-            onClick={onClose}
-            disabled={saving}
-            className="rounded-lg border px-5 py-3 disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            onClick={handleSubmit}
-            disabled={
-              loadingData || saving
-            }
-            className="rounded-lg bg-blue-600 px-6 py-3 text-white disabled:opacity-50"
-          >
-            {saving
-              ? "Saving..."
-              : editingFaculty
-              ? "Update Faculty"
-              : "Save Faculty"}
-          </button>
-
-        </div>
-
       </div>
-
     </div>
   );
 }

@@ -12,24 +12,15 @@ export const getLectures = async () => {
 };
 
 export const getActiveLecture = async () => {
-    try {
-        const response = await api.get(
-            "/classroom/lectures/active/"
-        );
-
-        console.log("GET ACTIVE LECTURE FULL RESPONSE:", response);
-        console.log("GET ACTIVE LECTURE DATA:", response.data);
-
-        return response.data;
-    } catch (error) {
-        console.error(
-            "GET ACTIVE LECTURE ERROR:",
-            error.response?.status,
-            error.response?.data || error.message
-        );
-
-        throw error;
+  try {
+    const response = await api.get("/classroom/lectures/active/");
+    return response.data;
+  } catch (error) {
+    if (error.response?.status === 404) {
+      return null;
     }
+    throw error;
+  }
 };
 
 export const startLecture = async (data) => {
@@ -37,7 +28,6 @@ export const startLecture = async (data) => {
     "/classroom/lectures/start_lecture/",
     data
   );
-
   return response.data;
 };
 
@@ -48,7 +38,16 @@ export const endLecture = async (id) => {
       status: "Completed",
     }
   );
+  return response.data;
+};
 
+export const updateLecture = async (id, data) => {
+  const response = await api.patch(`/classroom/lectures/${id}/`, data);
+  return response.data;
+};
+
+export const deleteLecture = async (id) => {
+  const response = await api.delete(`/classroom/lectures/${id}/`);
   return response.data;
 };
 
@@ -69,7 +68,12 @@ export const getActivities = async (lectureId) => {
   const response = await api.get(
     `/classroom/activities/?lecture=${lectureId}`
   );
+  return response.data.results || response.data;
+};
 
+export const getStudentActivities = async (studentId) => {
+  const url = studentId ? `/classroom/activities/?student=${studentId}` : "/classroom/activities/";
+  const response = await api.get(url);
   return response.data.results || response.data;
 };
 
@@ -78,13 +82,30 @@ export const updateActivity = async (id, data) => {
     `/classroom/activities/${id}/`,
     data
   );
-
   return response.data;
 };
 
+export const deleteActivity = async (id) => {
+  const response = await api.delete(`/classroom/activities/${id}/`);
+  return response.data;
+};
 
 export const getPerformanceDashboard = async () => {
   const response = await api.get("/classroom/performance/");
   return response.data;
 };
 
+export const getSubjectRubric = async (subjectId) => {
+  if (!subjectId) return null;
+  const sId = typeof subjectId === "object" ? (subjectId?.id || subjectId?.value || subjectId?.subject_id) : subjectId;
+  if (!sId) return null;
+  const response = await api.get(
+    `/classroom/activities/rubric/?subject_id=${sId}`
+  );
+  return response.data;
+};
+
+export const saveSubjectRubric = async (data) => {
+  const response = await api.post("/classroom/activities/rubric/", data);
+  return response.data;
+};

@@ -9,6 +9,11 @@ export const getAttendance = async () => {
   return res.data.results || res.data;
 };
 
+export const getAdminAttendanceRoster = async (params = {}) => {
+  const response = await api.get("/attendance/admin-roster/", { params });
+  return response.data.results || response.data;
+};
+
 export const createAttendance = async (data) => {
   const response = await api.post("/attendance/", data);
   return response.data;
@@ -88,14 +93,17 @@ export const createCRAttendanceAccess = async (data) => {
   return response.data;
 };
 
-export const resendCRAttendanceAccess = async (
-  accessId
-) => {
-  const response = await api.post(
-    `/attendance/cr-access/${accessId}/resend/`
-  );
-
-  return response.data;
+export const resendCRAttendanceAccess = async (accessId) => {
+  try {
+    const response = await api.post(`/attendance/${accessId}/resend/`);
+    return response.data;
+  } catch (err) {
+    if (err.response?.status === 404) {
+      const fallback = await api.post(`/attendance/cr-access/${accessId}/resend/`);
+      return fallback.data;
+    }
+    throw err;
+  }
 };
 
 export const openCRAttendanceAccess = async (
@@ -171,5 +179,46 @@ export const scanAttendanceQR = async (qrToken, latitude, longitude) => {
     longitude,
   });
 
+  return response.data;
+};
+
+// =====================================================
+// College Holidays & Off Days
+// =====================================================
+
+export const getCollegeHolidays = async () => {
+  const response = await api.get("/attendance/holidays/");
+  return response.data.results || response.data;
+};
+
+export const createCollegeHoliday = async (data) => {
+  const response = await api.post("/attendance/holidays/", data);
+  return response.data;
+};
+
+export const deleteCollegeHoliday = async (id) => {
+  await api.delete(`/attendance/holidays/${id}/`);
+};
+
+// =====================================================
+// Off Lectures (Faculty)
+// =====================================================
+
+export const getOffLectures = async (params = {}) => {
+  const response = await api.get("/attendance/off-lectures/", { params });
+  return response.data.results || response.data;
+};
+
+export const toggleOffLecture = async (data) => {
+  const response = await api.post("/attendance/toggle-off-lecture/", data);
+  return response.data;
+};
+
+// =====================================================
+// Faculty Attendance Analysis & Roster
+// =====================================================
+
+export const getFacultyAttendanceAnalysis = async (params = {}) => {
+  const response = await api.get("/attendance/faculty-analysis/", { params });
   return response.data;
 };

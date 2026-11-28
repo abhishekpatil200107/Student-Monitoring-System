@@ -3,7 +3,7 @@ import { Loader2 } from "lucide-react";
 
 /**
  * Enterprise Attractive Button Component
- * Supports multiple variants, sizes, icon slots, loading spinners, and micro-interactions.
+ * Fully responsive across all mobile & desktop viewports with fluid icon scaling.
  */
 function Button({
   children,
@@ -19,7 +19,6 @@ function Button({
   onClick,
   ...props
 }) {
-  // Variant styles mapped to our enhanced CSS design system
   const variantStyles = {
     primary: "btn-primary",
     secondary: "btn-secondary",
@@ -41,6 +40,11 @@ function Button({
   const appliedSize = sizeStyles[size] || sizeStyles.md;
   const widthClass = fullWidth ? "w-full" : "";
 
+  const iconClasses =
+    size === "xs" || size === "sm"
+      ? "h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0"
+      : "h-4 w-4 sm:h-4.5 sm:w-4.5 shrink-0";
+
   return (
     <button
       type={type}
@@ -51,17 +55,17 @@ function Button({
     >
       {loading ? (
         <>
-          <Loader2 className="animate-spin" size={size === "sm" || size === "xs" ? 14 : 18} />
+          <Loader2 className={`animate-spin ${iconClasses}`} />
           <span>{typeof children === "string" ? "Processing..." : children}</span>
         </>
       ) : (
         <>
           {Icon && iconPosition === "left" && (
-            <Icon size={size === "sm" || size === "xs" ? 14 : 18} className="shrink-0" />
+            <Icon className={iconClasses} />
           )}
-          {children}
+          <span>{children}</span>
           {Icon && iconPosition === "right" && (
-            <Icon size={size === "sm" || size === "xs" ? 14 : 18} className="shrink-0" />
+            <Icon className={iconClasses} />
           )}
         </>
       )}

@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils import timezone
 
 from rest_framework import serializers
 
@@ -15,6 +16,12 @@ class FacultySerializer(serializers.ModelSerializer):
         write_only=True,
         required=False,
         allow_null=True,
+    )
+
+    department_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        write_only=True,
+        required=False,
     )
 
     assigned_classes = serializers.PrimaryKeyRelatedField(
@@ -36,6 +43,25 @@ class FacultySerializer(serializers.ModelSerializer):
         min_length=6,
     )
 
+    account_status = serializers.CharField(
+        source="user.account_status",
+        read_only=True,
+    )
+
+    email_verified = serializers.BooleanField(
+        source="user.email_verified",
+        read_only=True,
+    )
+
+    phone_verified = serializers.BooleanField(
+        source="user.phone_verified",
+        read_only=True,
+    )
+
+    subjects_count = serializers.SerializerMethodField()
+    assigned_classes_details = serializers.SerializerMethodField()
+    departments_details = serializers.SerializerMethodField()
+
     class Meta:
         model = Faculty
 
@@ -48,6 +74,8 @@ class FacultySerializer(serializers.ModelSerializer):
             "phone",
             "department",
             "department_id",
+            "department_ids",
+            "departments_details",
             "designation",
             "qualification",
             "experience",
@@ -55,6 +83,11 @@ class FacultySerializer(serializers.ModelSerializer):
             "status",
             "profile",
             "assigned_classes",
+            "assigned_classes_details",
+            "subjects_count",
+            "account_status",
+            "email_verified",
+            "phone_verified",
             "username",
             "password",
             "created_at",
@@ -66,6 +99,34 @@ class FacultySerializer(serializers.ModelSerializer):
             "department",
             "created_at",
             "updated_at",
+        ]
+
+    def get_subjects_count(self, obj):
+        return obj.subjects.count()
+
+    def get_assigned_classes_details(self, obj):
+        return [
+            {
+                "id": c.id,
+                "name": c.name,
+                "year": c.year,
+                "division": c.division,
+                "department": c.department.code if c.department else "",
+            }
+            for c in obj.assigned_classes.all()
+        ]
+
+    def get_departments_details(self, obj):
+        depts = list(obj.departments.all())
+        if not depts and obj.department_relation:
+            depts = [obj.department_relation]
+        return [
+            {
+                "id": d.id,
+                "name": d.name,
+                "code": d.code,
+            }
+            for d in depts
         ]
 
     # -----------------------------------------
@@ -119,46 +180,27 @@ class FacultySerializer(serializers.ModelSerializer):
     # -----------------------------------------
 
     def validate(self, attrs):
-
+        import random
         # CREATE
         if self.instance is None:
+            email = attrs.get("email")
+            if not email:
+                raise serializers.ValidationError({"email": "Email is required."})
 
-            username = attrs.get("username")
-            password = attrs.get("password")
+            if User.objects.filter(email=email).exists():
+                raise serializers.ValidationError({"email": "Email is already registered."})
 
-            if not username:
-                raise serializers.ValidationError({
-                    "username": "Username is required."
-                })
+            username = attrs.get("username") or email
+            attrs["username"] = username
 
-            if not password:
-                raise serializers.ValidationError({
-                    "password": "Password is required."
-                })
+            if User.objects.filter(username=username).exists():
+                raise serializers.ValidationError({"username": "Username already exists."})
 
-            if User.objects.filter(
-                username=username
-            ).exists():
-                raise serializers.ValidationError({
-                    "username": "Username already exists."
-                })
-
-            if User.objects.filter(
-                email=attrs.get("email")
-            ).exists():
-                raise serializers.ValidationError({
-                    "email": "Email is already registered."
-                })
-
-        # UPDATE
-        else:
-
-            # Department is required for an update.
-            if not attrs.get("department_id"):
-
-                raise serializers.ValidationError({
-                    "department_id": "Department is required."
-                })
+            if not attrs.get("employee_id"):
+                emp_id = f"FAC{random.randint(1000, 9999)}"
+                while Faculty.objects.filter(employee_id=emp_id).exists():
+                    emp_id = f"FAC{random.randint(1000, 9999)}"
+                attrs["employee_id"] = emp_id
 
         return attrs
 
@@ -168,46 +210,44 @@ class FacultySerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        import secrets
+        import random
 
-        department_id = validated_data.pop(
-            "department_id"
-        )
+        department_id = validated_data.pop("department_id", None)
+        assigned_classes = validated_data.pop("assigned_classes", [])
+        username = validated_data.pop("username", None) or validated_data["email"]
+        password = validated_data.pop("password", None)
 
-        assigned_classes = validated_data.pop(
-            "assigned_classes",
-            [],
-        )
-
-        username = validated_data.pop(
-            "username"
-        )
-
-        password = validated_data.pop(
-            "password"
-        )
-
-        department = Department.objects.get(
-            id=department_id
-        )
+        department = None
+        if department_id:
+            department = Department.objects.filter(id=department_id).first()
 
         user = User.objects.create_user(
             username=username,
             email=validated_data["email"],
-            password=password,
+            password=password or secrets.token_urlsafe(16),
             role=User.Role.FACULTY,
             phone=validated_data.get("phone", ""),
         )
 
+        token = secrets.token_urlsafe(32)
+        otp = str(random.randint(100000, 999999))
+        user.email_verification_token = token
+        user.email_verification_token_created_at = timezone.now()
+        user.invitation_otp = otp
+        user.invitation_otp_created_at = timezone.now()
+        user.account_status = User.AccountStatus.INVITED if not password else User.AccountStatus.ACTIVE
+        user.save()
+
         faculty = Faculty.objects.create(
             user=user,
             department_relation=department,
-            department=department.name,
+            department=department.name if department else "",
             **validated_data,
         )
 
-        faculty.assigned_classes.set(
-            assigned_classes
-        )
+        if assigned_classes:
+            faculty.assigned_classes.set(assigned_classes)
 
         return faculty
 
@@ -220,6 +260,11 @@ class FacultySerializer(serializers.ModelSerializer):
 
         department_id = validated_data.pop(
             "department_id",
+            None,
+        )
+
+        department_ids = validated_data.pop(
+            "department_ids",
             None,
         )
 
@@ -260,6 +305,16 @@ class FacultySerializer(serializers.ModelSerializer):
             instance.assigned_classes.set(
                 assigned_classes
             )
+
+        # Update assigned departments (multiple departments support)
+        if department_ids is not None:
+            instance.departments.set(department_ids)
+            dept_objs = list(Department.objects.filter(id__in=department_ids))
+            if dept_objs:
+                instance.department = ", ".join(d.code for d in dept_objs)
+                if not instance.department_relation or instance.department_relation.id not in department_ids:
+                    instance.department_relation = dept_objs[0]
+                instance.save(update_fields=["department", "department_relation"])
 
         # Update linked User
         if instance.user:

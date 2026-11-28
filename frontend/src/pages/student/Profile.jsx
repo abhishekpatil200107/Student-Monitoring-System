@@ -6,16 +6,29 @@ import {
   GraduationCap,
   CalendarDays,
   Hash,
+  Pencil,
+  Check,
+  X,
+  Sparkles,
 } from "lucide-react";
 
 import Card from "../../components/ui/Card";
+import Button from "../../components/ui/Button";
 import { useEffect, useState } from "react";
-import { getMyProfile } from "../../services/studentService";
+import toast from "react-hot-toast";
+import { getMyProfile, updateMyProfile } from "../../services/studentService";
 
 function Profile() {
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    phone: "",
+    address: "",
+  });
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     loadProfile();
@@ -24,13 +37,14 @@ function Profile() {
   const loadProfile = async () => {
     try {
       const data = await getMyProfile();
-
-      console.log("MY STUDENT PROFILE:", data);
-
       setStudent(data);
+      setEditForm({
+        name: data.name || "",
+        phone: data.phone || "",
+        address: data.address || "",
+      });
     } catch (error) {
       console.error("PROFILE ERROR:", error);
-
       setError(
         error.response?.data?.detail ||
         error.response?.data?.message ||
@@ -38,6 +52,22 @@ function Profile() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    try {
+      setSaving(true);
+      const res = await updateMyProfile(editForm);
+      setStudent(res);
+      toast.success("Profile information updated successfully!");
+      setEditModalOpen(false);
+    } catch (err) {
+      console.error("Save profile error:", err);
+      toast.error(err.response?.data?.message || "Failed to update profile.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -108,14 +138,26 @@ function Profile() {
 
       {/* Header */}
 
-      <div>
-        <h1 className="text-4xl font-bold text-slate-800">
-          My Profile
-        </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-800 tracking-tight">
+            My Profile
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500">
+            View and update your personal and academic information.
+          </p>
+        </div>
 
-        <p className="mt-2 text-slate-500">
-          View your personal and academic information.
-        </p>
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          icon={Pencil}
+          onClick={() => setEditModalOpen(true)}
+          className="bg-blue-600 hover:bg-blue-500 font-bold px-4 shadow-lg shadow-blue-500/20 text-white shrink-0 self-start sm:self-auto"
+        >
+          Update Profile Info
+        </Button>
       </div>
 
 
@@ -280,6 +322,100 @@ function Profile() {
         </div>
 
       </Card>
+
+      {/* Edit Profile Modal */}
+      {editModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="relative my-8 w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5 bg-gradient-to-r from-blue-50/70 to-white">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-500/30">
+                  <User size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-800">Update Profile Information</h3>
+                  <p className="text-xs text-slate-500">Update your name, contact phone, and address</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(false)}
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <User size={13} className="text-blue-600" />
+                  <span>Full Name</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter your full name"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 shadow-2xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <Phone size={13} className="text-blue-600" />
+                  <span>Mobile Phone Number</span>
+                </label>
+                <input
+                  type="tel"
+                  placeholder="Enter your mobile number"
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 shadow-2xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <MapPin size={13} className="text-blue-600" />
+                  <span>Residential Address / City</span>
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Enter residential address"
+                  value={editForm.address}
+                  onChange={(e) => setEditForm((p) => ({ ...p, address: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 shadow-2xs focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  onClick={() => setEditModalOpen(false)}
+                  className="font-semibold text-slate-600"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  loading={saving}
+                  disabled={saving}
+                  icon={Check}
+                  className="bg-blue-600 hover:bg-blue-500 font-bold px-5 shadow-lg shadow-blue-600/30 text-white"
+                >
+                  {saving ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
     </div>
   );

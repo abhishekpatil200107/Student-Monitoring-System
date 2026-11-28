@@ -7,7 +7,7 @@ from .serializers import DepartmentSerializer
 
 class DepartmentViewSet(viewsets.ModelViewSet):
 
-    queryset = Department.objects.filter(status=True)
+    queryset = Department.objects.all().order_by("name")
     serializer_class = DepartmentSerializer
 
     def get_permissions(self):

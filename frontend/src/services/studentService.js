@@ -23,3 +23,18 @@ export const getMyProfile = async () => {
   const response = await api.get("/students/me/");
   return response.data;
 };
+
+export const updateMyProfile = async (data) => {
+  const response = await api.patch("/students/me/", data);
+  return response.data;
+};
+
+export const inviteStudent = async (data) => {
+  const response = await api.post("/auth/student/invite/", data);
+  return response.data;
+};
+
+export const resendStudentVerification = async (data) => {
+  const response = await api.post("/auth/student/resend-verification/", data);
+  return response.data;
+};

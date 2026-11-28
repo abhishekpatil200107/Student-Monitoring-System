@@ -39,7 +39,7 @@ class Student(models.Model):
     approval_status = models.CharField(
         max_length=20,
         choices=APPROVAL_STATUS_CHOICES,
-        default="PENDING",
+        default="APPROVED",
     )
 
     approved_by = models.ForeignKey(
@@ -80,6 +80,8 @@ class Student(models.Model):
 
     name = models.CharField(
         max_length=120,
+        blank=True,
+        default="",
     )
 
     email = models.EmailField(

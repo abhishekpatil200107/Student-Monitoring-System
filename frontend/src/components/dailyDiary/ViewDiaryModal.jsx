@@ -1,184 +1,106 @@
+import React from "react";
+import { X, Calendar, User, BookOpen, Clock, CheckCircle2, FileText, Check } from "lucide-react";
+import Button from "../ui/Button";
+import Badge from "../ui/Badge";
+
 function ViewDiaryModal({ open, onClose, diary }) {
-  if (!open || !diary) {
-    return null;
-  }
+  if (!open || !diary) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-
-        {/* Header */}
-        <div className="flex items-center justify-between border-b px-6 py-5">
-
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-fade-in">
+      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-slate-200">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
           <div>
-            <h2 className="text-2xl font-bold text-slate-800">
-              Diary Details
+            <h2 className="text-xl font-bold tracking-tight text-slate-800">
+              Study Diary Dossier
             </h2>
-
-            <p className="mt-1 text-sm text-slate-500">
-              Daily study diary information
+            <p className="text-xs text-slate-500 mt-0.5">
+              Verified study entry recorded by {diary.student_name || "Student"}
             </p>
           </div>
-
           <button
             type="button"
             onClick={onClose}
-            className="text-2xl text-slate-400 transition hover:text-slate-700"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
           >
-            ×
+            <X size={18} />
           </button>
-
         </div>
 
-        {/* Content */}
-        <div className="space-y-5 p-6">
-
-          {/* Student & Date */}
-          <div className="grid gap-4 md:grid-cols-2">
-
-            <div className="rounded-lg bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">
-                Student
-              </p>
-
-              <p className="mt-1 text-lg font-semibold text-slate-800">
-                {diary.student_name || "-"}
-              </p>
+        <div className="space-y-4 pt-5">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Student</span>
+              <p className="mt-1 font-bold text-sm text-slate-800">{diary.student_name || "—"}</p>
             </div>
-
-            <div className="rounded-lg bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">
-                Date
-              </p>
-
-              <p className="mt-1 text-lg font-semibold text-slate-800">
-                {diary.date || "-"}
-              </p>
-            </div>
-
-          </div>
-
-          {/* Subject & Study Hours */}
-          <div className="grid gap-4 md:grid-cols-2">
-
-            <div className="rounded-lg bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">
-                Subject
-              </p>
-
-              <p className="mt-1 text-lg font-semibold text-slate-800">
-                {diary.subject || "-"}
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">
-                Study Hours
-              </p>
-
-              <p className="mt-1 text-lg font-semibold text-slate-800">
-                {diary.study_hours} hrs
-              </p>
-            </div>
-
-          </div>
-
-          {/* Homework */}
-          <div>
-            <p className="mb-2 font-medium text-slate-600">
-              Homework
-            </p>
-
-            <div className="rounded-lg border bg-white p-4 text-slate-700">
-              {diary.homework || "No homework recorded."}
+            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Subject</span>
+              <p className="mt-1 font-bold text-sm text-indigo-700">{diary.subject || "—"}</p>
             </div>
           </div>
 
-          {/* Topics */}
-          <div>
-            <p className="mb-2 font-medium text-slate-600">
-              Topics Studied
-            </p>
-
-            <div className="rounded-lg border bg-white p-4 text-slate-700">
-              {diary.topics || "No topics recorded."}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Date</span>
+              <p className="mt-1 font-semibold text-xs text-slate-700">{diary.date || "—"}</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Study Hours</span>
+              <p className="mt-1 font-bold text-sm text-slate-800">{diary.study_hours ?? "0"} hrs</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Status</span>
+              <div className="mt-1">
+                <Badge
+                  color={
+                    diary.status === "Completed"
+                      ? "emerald"
+                      : diary.status === "Pending"
+                      ? "amber"
+                      : "rose"
+                  }
+                  size="sm"
+                  dot={true}
+                >
+                  {diary.status || "Pending"}
+                </Badge>
+              </div>
             </div>
           </div>
 
-          {/* Remarks */}
-          <div>
-            <p className="mb-2 font-medium text-slate-600">
-              Remarks
-            </p>
-
-            <div className="rounded-lg border bg-white p-4 text-slate-700">
-              {diary.remarks || "No remarks."}
+          {diary.topics && (
+            <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Topics Covered</span>
+              <p className="mt-1 text-xs text-slate-700 leading-relaxed">{diary.topics}</p>
             </div>
-          </div>
+          )}
 
-          {/* Status & Parent Signature */}
-          <div className="grid gap-4 md:grid-cols-2">
+          {diary.homework && (
+            <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Homework & Notes</span>
+              <p className="mt-1 text-xs text-slate-700 leading-relaxed">{diary.homework}</p>
+            </div>
+          )}
 
-            <div className="rounded-lg bg-slate-50 p-4">
-
-              <p className="text-sm font-medium text-slate-500">
-                Status
-              </p>
-
-              <span
-                className={`mt-2 inline-block rounded-full px-3 py-1 text-sm font-medium ${
-                  diary.status === "Completed"
-                    ? "bg-green-100 text-green-700"
-                    : diary.status === "Pending"
-                      ? "bg-yellow-100 text-yellow-700"
-                      : "bg-red-100 text-red-700"
-                }`}
-              >
-                {diary.status}
+          <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+            <span className="text-xs font-bold text-slate-600">Parent / Guardian Verification</span>
+            {diary.parent_signature ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                <Check size={13} />
+                <span>Verified</span>
               </span>
-
-            </div>
-
-            <div className="rounded-lg bg-slate-50 p-4">
-
-              <p className="text-sm font-medium text-slate-500">
-                Parent Signature
-              </p>
-
-              <span
-                className={`mt-2 inline-block rounded-full px-3 py-1 text-sm font-medium ${
-                  diary.parent_signature
-                    ? "bg-green-100 text-green-700"
-                    : "bg-slate-200 text-slate-600"
-                }`}
-              >
-                {diary.parent_signature
-                  ? "Verified"
-                  : "Not Verified"}
-              </span>
-
-            </div>
-
+            ) : (
+              <span className="text-xs font-medium text-slate-400">Not Signed</span>
+            )}
           </div>
-
         </div>
 
-        {/* Footer */}
-        <div className="flex justify-end border-t bg-slate-50 px-6 py-4">
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 font-medium text-slate-700 transition hover:bg-slate-100"
-          >
+        <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
+          <Button variant="secondary" size="sm" onClick={onClose}>
             Close
-          </button>
-
+          </Button>
         </div>
-
       </div>
-
     </div>
   );
 }

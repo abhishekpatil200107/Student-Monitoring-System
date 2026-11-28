@@ -268,3 +268,65 @@ class CRAttendanceAccess(models.Model):
             f"{self.date} - "
             f"{cr_name}"
         )
+
+
+class CollegeHoliday(models.Model):
+    """
+    College Holiday or Institutional Off Day set by Admin.
+    Attendance is NOT counted or penalized for students on these dates.
+    """
+    date = models.DateField(unique=True)
+    name = models.CharField(max_length=150)
+    description = models.CharField(max_length=255, blank=True, default="")
+    created_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_holidays",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date"]
+
+    def __str__(self):
+        return f"Holiday: {self.date} - {self.name}"
+
+
+class OffLecture(models.Model):
+    """
+    Lecture marked as 'Off Lecture' by Faculty (e.g. not conducted, faculty on leave).
+    This lecture is excluded from student attendance percentage calculation.
+    """
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE,
+        related_name="off_lectures",
+    )
+    date = models.DateField()
+    faculty = models.ForeignKey(
+        "faculty.Faculty",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="off_lectures",
+    )
+    reason = models.CharField(
+        max_length=200,
+        blank=True,
+        default="Lecture not conducted",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subject", "date"],
+                name="unique_subject_off_lecture_per_day",
+            )
+        ]
+
+    def __str__(self):
+        return f"Off Lecture: {self.subject.name} - {self.date}"
