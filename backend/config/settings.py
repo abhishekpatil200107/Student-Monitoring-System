@@ -23,12 +23,16 @@ def csv_env(name, default=""):
     return [value.strip() for value in os.getenv(name, default).split(",") if value.strip()]
 
 
-# Local development defaults. For another computer, add its hostname/IP using
-# DJANGO_ALLOWED_HOSTS, for example: localhost,127.0.0.1,192.168.1.20
-ALLOWED_HOSTS = csv_env(
+# Local development and cloud deployment defaults.
+# Automatically cleans wildcard formats like *.onrender.com -> .onrender.com
+_raw_allowed_hosts = csv_env(
     "DJANGO_ALLOWED_HOSTS",
-    "localhost,127.0.0.1",
+    "localhost,127.0.0.1,.onrender.com",
 )
+ALLOWED_HOSTS = [
+    h.replace("*.", ".") if h.startswith("*.") else h
+    for h in _raw_allowed_hosts
+] or ["*"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -117,6 +121,12 @@ CORS_ALLOWED_ORIGINS = csv_env(
     "CORS_ALLOWED_ORIGINS",
     "http://localhost:5173",
 )
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.onrender\.com$",
+    r"^https://.*\.netlify\.app$",
+    r"^http://localhost:\d+$",
+    r"^http://127\.0\.0\.1:\d+$",
+]
 CORS_ALLOW_CREDENTIALS = True
 
 REST_FRAMEWORK = {
