@@ -23,12 +23,9 @@ def csv_env(name, default=""):
     return [value.strip() for value in os.getenv(name, default).split(",") if value.strip()]
 
 
-# Local development and cloud deployment defaults.
-# Automatically cleans wildcard formats like *.onrender.com -> .onrender.com
-_raw_allowed_hosts = csv_env(
-    "DJANGO_ALLOWED_HOSTS",
-    "localhost,127.0.0.1,.onrender.com",
-)
+# Host header validation
+# Allows all hosts by default or parses comma-separated DJANGO_ALLOWED_HOSTS
+_raw_allowed_hosts = csv_env("DJANGO_ALLOWED_HOSTS", "*")
 ALLOWED_HOSTS = [
     h.replace("*.", ".") if h.startswith("*.") else h
     for h in _raw_allowed_hosts
@@ -60,7 +57,15 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
+]
+
+try:
+    import whitenoise  # noqa: F401
+    MIDDLEWARE.append("whitenoise.middleware.WhiteNoiseMiddleware")
+except ImportError:
+    pass
+
+MIDDLEWARE.extend([
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -68,7 +73,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-]
+])
 
 ROOT_URLCONF = "config.urls"
 
@@ -127,6 +132,7 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://localhost:\d+$",
     r"^http://127\.0\.0\.1:\d+$",
 ]
+CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
 
 REST_FRAMEWORK = {

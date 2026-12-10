@@ -40,21 +40,36 @@ class LoginAPIView(APIView):
         # ---------------------------------
         # Find user by Email or Username
         # ---------------------------------
-        lookup_user = User.objects.filter(
-            Q(email__iexact=identifier) | Q(username__iexact=identifier)
-        ).first()
+        candidates = list(
+            User.objects.filter(
+                Q(email__iexact=identifier) | Q(username__iexact=identifier)
+            )
+        )
 
         user = None
-        if lookup_user:
-            user = authenticate(
-                username=lookup_user.username,
+        lookup_user = candidates[0] if candidates else None
+
+        for cand in candidates:
+            u = authenticate(
+                request=request,
+                username=cand.username,
                 password=password,
             )
-        else:
+            if u:
+                if u.role == User.Role.STUDENT and not hasattr(u, "student_profile"):
+                    continue
+                user = u
+                lookup_user = cand
+                break
+
+        if not user:
             user = authenticate(
+                request=request,
                 username=identifier,
                 password=password,
             )
+            if user:
+                lookup_user = user
 
         if not user:
             if lookup_user and lookup_user.account_status in [User.AccountStatus.INVITED, User.AccountStatus.EMAIL_VERIFIED]:
@@ -99,7 +114,10 @@ class LoginAPIView(APIView):
                 student.approval_status = "APPROVED"
                 student.save(update_fields=["approval_status"])
 
-            # Student must also have an active account.
+            # Student must also have an active or approved account.
+            if user.account_status in [User.AccountStatus.APPROVED]:
+                user.account_status = User.AccountStatus.ACTIVE
+                user.save(update_fields=["account_status"])
 
             if user.account_status != User.AccountStatus.ACTIVE:
                 return Response(

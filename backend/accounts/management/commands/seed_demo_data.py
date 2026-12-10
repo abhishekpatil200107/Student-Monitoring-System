@@ -172,6 +172,13 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("✓ Student user 'test.student.flow@college.edu' ready (pwd: StudentSecret123)"))
 
         # 7. Student Account: rohit / StudentSecret123
+        for r_user in User.objects.filter(email__iexact="rohit@gmail.com"):
+            r_user.set_password("StudentSecret123")
+            r_user.role = User.Role.STUDENT
+            r_user.account_status = User.AccountStatus.ACTIVE
+            r_user.is_active = True
+            r_user.save()
+
         rohit_user, created = User.objects.get_or_create(
             username="rohit",
             defaults={
@@ -185,6 +192,7 @@ class Command(BaseCommand):
         rohit_user.set_password("StudentSecret123")
         rohit_user.role = User.Role.STUDENT
         rohit_user.account_status = User.AccountStatus.ACTIVE
+        rohit_user.is_active = True
         rohit_user.save()
 
         rohit_obj, r_created = Student.objects.get_or_create(
