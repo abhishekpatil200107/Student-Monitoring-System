@@ -8,14 +8,20 @@ environment variables when deploying to a different machine or domain.
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv(
-    "DJANGO_SECRET_KEY",
-    "change-this-secret-key-in-production",
+SECRET_KEY = (
+    os.getenv("DJANGO_SECRET_KEY")
+    or os.getenv("SECRET_KEY")
+    or "change-this-secret-key-in-production"
 )
-DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
+DEBUG = (
+    os.getenv("DJANGO_DEBUG")
+    or os.getenv("DEBUG")
+    or "True"
+).lower() == "true"
 
 
 def csv_env(name, default=""):
@@ -94,12 +100,26 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if DATABASE_URL:
+    _parsed_db = urlparse(DATABASE_URL)
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": _parsed_db.path.lstrip("/"),
+            "USER": _parsed_db.username or "",
+            "PASSWORD": _parsed_db.password or "",
+            "HOST": _parsed_db.hostname or "",
+            "PORT": str(_parsed_db.port or 5432),
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

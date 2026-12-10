@@ -1,10 +1,30 @@
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 
 
+def health_check(request):
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    try:
+        users_count = User.objects.count()
+    except Exception:
+        users_count = None
+    return JsonResponse(
+        {
+            "status": "ok",
+            "service": "Student Monitoring System API",
+            "users_count": users_count,
+        }
+    )
+
+
 urlpatterns = [
+    path("", health_check, name="root-health"),
+    path("api/health/", health_check, name="api-health"),
     path("admin/", admin.site.urls),
 
     # Authentication

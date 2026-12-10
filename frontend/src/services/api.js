@@ -3,8 +3,20 @@ import axios from "axios";
 // Configure the Django API URL through the frontend environment.
 // Vite example: VITE_API_BASE_URL=http://localhost:8000/api
 // Production example: VITE_API_BASE_URL=https://api.example.com/api
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
+function resolveApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_BASE_URL || "").trim();
+  if (!raw) return "http://localhost:8000/api";
+  let normalized = raw.replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(normalized)) {
+    normalized = `https://${normalized}`;
+  }
+  if (!normalized.endsWith("/api")) {
+    normalized = `${normalized}/api`;
+  }
+  return normalized;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 const api = axios.create({
   baseURL: API_BASE_URL,

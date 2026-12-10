@@ -41,7 +41,7 @@ import {
   sendFacultyPhoneOTP,
   completeFacultySetup,
 } from "../../services/authService";
-import api from "../../services/api";
+import api, { API_BASE_URL } from "../../services/api";
 import { useAuth } from "../../contexts/AuthContext";
 
 function Login({ initialMode }) {
@@ -202,6 +202,30 @@ function Login({ initialMode }) {
           { duration: 7000 }
         );
         setLoading(false);
+        return;
+      }
+
+      if (!error.response) {
+        toast.error(
+          `Cannot connect to backend (${API_BASE_URL}). Wait ~50s if Render is waking up, or verify VITE_API_BASE_URL.`,
+          { duration: 7000 }
+        );
+        return;
+      }
+
+      if (error.response.status === 404) {
+        toast.error(
+          `Login endpoint not found (404) at ${API_BASE_URL}. Check VITE_API_BASE_URL.`,
+          { duration: 7000 }
+        );
+        return;
+      }
+
+      if (error.response.status >= 500) {
+        toast.error(
+          `Backend server error (${error.response.status}). Check Render backend logs.`,
+          { duration: 7000 }
+        );
         return;
       }
 
